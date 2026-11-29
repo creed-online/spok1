@@ -1,0 +1,20 @@
+# spok1 standing grants for the VM (PRD §6.3). THE OWNER INSTALLS THIS BY HAND, AS ROOT:
+#   sudo install -m 0644 -o root -g root /opt/spok1/src/claude/grants.vm.example.toml /etc/spok1/grants.toml
+# Each grant turns a matching T2 "ask" into a pass. T3 and FORBIDDEN are never covered (in code).
+# `expires` is required and at most 30 days ahead. Remove a block to revoke it.
+
+[[grant]]
+id = "agent-branches"
+why = "agents push their own agent/* branches (pushing main and force-push are not covered)"
+rules = ["git.push"]
+cwd = ["~/spok1", "~/projects", "~/brain"]
+contains = ["agent/"]
+expires = 2026-12-28
+
+[[grant]]
+id = "draft-prs"
+why = "agents open DRAFT pull requests on the owner's repos; merging is not covered"
+rules = ["gh.write"]
+cwd = ["~/spok1", "~/projects"]
+contains = ["pr create --draft", "pr create -d"]
+expires = 2026-12-28

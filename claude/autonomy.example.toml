@@ -1,0 +1,17 @@
+
+# ── [autonomy] (owner decision 2026-11-29): agents work on their own overnight ──
+# THE OWNER ADDS THIS TO THE INSTALLED guardrails.toml BY HAND (agents can't edit the policy).
+# Built-in defaults are the strict ones ("ask", "off", "off").
+[autonomy]
+# Inline code (python -c, heredocs, small scripts) the guard can read and that passes its scan
+# (no deleting, no SQL drops, no secrets) runs without asking. "ask" = always ask.
+inline_code = "allow"
+# In quiet hours a step that needs approval is PARKED instead of prompting: the agent skips it
+# and carries on; one morning message lists what's waiting (`approve all`). VM only.
+night_mode = "park"
+# High-risk (T3) steps are approved automatically once agentd has made a verified backup, and
+# listed in the morning message. No verified backup: parked at night, a card by day.
+# FORBIDDEN (secrets, the guard itself, the API key) is never approved.
+t3_auto = "with-backup"
+quiet_hours = "23:00-07:30"
+timezone = "Asia/Kolkata"

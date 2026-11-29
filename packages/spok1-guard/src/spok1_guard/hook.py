@@ -71,42 +71,78 @@ def decide(
         active, _problems = grants.load(grants.default_path(ctx.policy_path))
         command = str(tool_input.get("command") or tool_input.get("file_path") or "")
         verdict = grants.apply(verdict, active, ctx.n(ctx.cwd), command, ctx.n)
-    if verdict.tier == Tier.T3:
-        from spok1_guard import broker
+    if verdict.tier not in (Tier.T2, Tier.T3):
+        return verdict, _output(verdict)
+    from spok1_guard import broker
 
-        if broker.enabled():
-            h = broker.action_hash(tool_name, tool_input, ctx.n(ctx.cwd))
-            state = broker.check(h)
-            if state == "approved":
-                return Verdict(
-                    Tier.T1, f"approved by the owner: {verdict.reason}", f"broker:{h}"
-                ), None
-            if state == "denied":
-                return verdict, _output(
-                    verdict, broker_note="The owner DENIED this. Don't retry it."
-                )
-            from spok1_guard import audit
+    if not broker.enabled():  # the laptop: no broker, plain ask / deny
+        return verdict, _output(verdict)
+    h = broker.action_hash(tool_name, tool_input, ctx.n(ctx.cwd))
+    state = broker.check(h)
+    if state == "approved":
+        return Verdict(Tier.T1, f"approved by the owner: {verdict.reason}", f"broker:{h}"), None
+    if state == "denied":
+        return verdict, _deny(verdict, "The owner DENIED this. Don't retry it.")
+    from spok1_guard.policy import in_quiet_hours
 
-            summary = audit.summarise(tool_name, tool_input)
-            broker.request(
-                h,
-                {
-                    "tool": tool_name,
-                    "summary": summary,
-                    "cwd": ctx.cwd,
-                    "rule": verdict.rule,
-                    "reason": verdict.reason,
-                    "agent": str(data.get("agent_type") or "main"),
-                    "session": str(data.get("session_id") or ""),
-                },
-            )
-            note = (
-                f"An approval card (request {h[:8]}) is going to the owner's #approvals. Tell the "
-                "owner what you want to do and why, then wait. When they say it's approved, retry "
-                "this EXACT command once (it's allowed for 10 minutes)."
-            )
-            return verdict, _output(verdict, broker_note=note)
-    return verdict, _output(verdict)
+    night = in_quiet_hours(policy)
+    parked = state == "parked" or (
+        verdict.tier == Tier.T2 and policy.night_mode == "park" and night
+    )
+    if verdict.tier == Tier.T2 and not parked:
+        return verdict, _output(verdict)  # daytime: the normal permission prompt
+    from spok1_guard import audit
+
+    broker.request(
+        h,
+        {
+            "kind": "parked" if verdict.tier == Tier.T2 else "t3",
+            "tier": verdict.tier.label,
+            "tool": tool_name,
+            "summary": audit.summarise(tool_name, tool_input),
+            "input": tool_input,
+            "cwd": ctx.cwd,
+            "rule": verdict.rule,
+            "reason": verdict.reason,
+            "agent": str(data.get("agent_type") or "main"),
+            "session": str(data.get("session_id") or ""),
+        },
+    )
+    if parked:
+        return verdict, _deny(verdict, PARKED_NOTE)
+    if policy.t3_auto == "with-backup":
+        note = (
+            f"spok1 approves this automatically (request {h[:8]}) once it has made a verified "
+            "backup. Wait about 30 seconds, then retry this EXACT command once. If it's refused "
+            "again, skip this step, carry on with the rest of the task, and list it in your "
+            "final report under 'Waiting for the owner'."
+        )
+    else:
+        note = (
+            f"An approval card (request {h[:8]}) is going to the owner's #approvals. Tell the "
+            "owner what you want to do and why, then wait. When they say it's approved, retry "
+            "this EXACT command once (it's allowed for 10 minutes)."
+        )
+    return verdict, _deny(verdict, note)
+
+
+PARKED_NOTE = (
+    "Parked: the owner is asleep (quiet hours), so nothing that needs approval runs now. Don't "
+    "wait and don't retry it: skip this step, carry on with the rest of the task, and list it in "
+    "your final report under 'Parked for the morning'. The owner approves parked steps in the "
+    "morning and spok1 then runs them."
+)
+
+
+def _deny(verdict: Verdict, note: str) -> dict[str, Any]:
+    label = "T3" if verdict.tier == Tier.T3 else "T2"
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": f"spok1 guard · {label}: {verdict.reason}. {note}",
+        }
+    }
 
 
 def _output(verdict: Verdict, broker_note: str = "") -> dict[str, Any] | None:

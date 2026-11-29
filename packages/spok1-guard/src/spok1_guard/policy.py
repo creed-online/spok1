@@ -67,6 +67,12 @@ class Policy:
         self.extra_secrets = extra_secrets or []  # never readable (FORBIDDEN)
         self.mcp_tiers = list(DEFAULT_MCP_TIERS) if mcp_tiers is None else mcp_tiers
         self.mass_action_limit = mass_action_limit
+        # [autonomy] (owner decision 2026-11-29). Defaults are the strict ones.
+        self.inline_code = "ask"  # "allow": inline code/scripts that pass the scan run (T1)
+        self.night_mode = "off"  # "park": in quiet hours, T2 steps are parked, not prompted
+        self.t3_auto = "off"  # "with-backup": T3 is approved once a verified backup exists
+        self.quiet_hours: tuple[str, str] = ("23:00", "07:30")
+        self.timezone = "Asia/Kolkata"
         self.raw: dict[str, Any] = {}
         self.source = "built-in defaults"
 
@@ -107,4 +113,45 @@ def load_policy(path: str | os.PathLike[str] | None) -> Policy:
     limits = cast("dict[str, Any]", data.get("limits", {}))
     if isinstance(limits.get("mass_action_records"), int):
         policy.mass_action_limit = int(limits["mass_action_records"])
+    auto = cast("dict[str, Any]", data.get("autonomy", {}))
+    choices = (
+        ("inline_code", ("ask", "allow")),
+        ("night_mode", ("off", "park")),
+        ("t3_auto", ("off", "with-backup")),
+    )
+    for key, allowed in choices:
+        value = auto.get(key)
+        if value is not None:
+            if value not in allowed:
+                raise ValueError(f"[autonomy] {key} must be one of {allowed}, not {value!r}")
+            setattr(policy, key, str(value))
+    quiet = auto.get("quiet_hours")
+    if isinstance(quiet, str) and "-" in quiet:
+        start, _, end = quiet.partition("-")
+        policy.quiet_hours = (start.strip(), end.strip())
+    if isinstance(auto.get("timezone"), str):
+        policy.timezone = str(auto["timezone"])
     return policy
+
+
+def in_quiet_hours(policy: Policy, now: float | None = None) -> bool:
+    """True inside the owner's quiet hours (crosses midnight). False if the zone is unknown."""
+    import time
+
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        local = datetime.fromtimestamp(
+            time.time() if now is None else now, ZoneInfo(policy.timezone)
+        )
+    except Exception:  # no tz database: never park (asking is the safe side)
+        return False
+    minutes = local.hour * 60 + local.minute
+
+    def mins(hhmm: str) -> int:
+        h, _, m = hhmm.partition(":")
+        return int(h) * 60 + int(m or 0)
+
+    start, end = mins(policy.quiet_hours[0]), mins(policy.quiet_hours[1])
+    return start <= minutes < end if start < end else minutes >= start or minutes < end

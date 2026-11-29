@@ -9,6 +9,7 @@ Principles (PRD §6.1):
 
 from __future__ import annotations
 
+import os
 import posixpath
 import re
 
@@ -218,6 +219,12 @@ def classify_pwsh(script: str, ctx: Ctx) -> Verdict:
 # ── native programs ────────────────────────────────────────────────────
 
 SAFE_READERS = {
+    # shell builtins that only read input or control a loop
+    "read",
+    ":",
+    "break",
+    "continue",
+    "shift",
     "ls",
     "dir",
     "cat",
@@ -325,6 +332,9 @@ INTERPRETERS = {"python", "python3", "py", "node", "deno", "ruby", "perl", "php"
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
 POWERSHELLS = {"pwsh", "powershell"}
 WRAPPERS = {"timeout", "time", "nice", "nohup", "stdbuf", "command", "builtin", "exec", "noglob"}
+# Shell keywords that start or end a compound command: what follows them is the real command
+# (`do rm x` runs rm). `for NAME in words` and `select` run nothing by themselves.
+SHELL_KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "}", "done", "fi"}
 
 
 def _unwrap(argv: list[str]) -> tuple[list[str], bool, Verdict | None]:
@@ -339,7 +349,14 @@ def _unwrap(argv: list[str]) -> tuple[list[str], bool, Verdict | None]:
                 return argv, used_sudo, v(Tier.FORBIDDEN, f"sets {m.group(1)}", "apikey")
             i += 1
             continue
+        if word in SHELL_KEYWORDS:
+            i += 1
+            continue
+        if word in ("for", "select") and i == 0:
+            return [], used_sudo, None  # the loop header; its body is classified separately
         prog = _program(word)
+        if prog in ("command", "builtin") and i + 1 < len(argv) and argv[i + 1] in ("-v", "-V"):
+            return [], used_sudo, None  # `command -v X` only looks X up
         if prog in ("sudo", "doas", "runas", "gsudo"):
             used_sudo = True
             i += 1
@@ -666,17 +683,24 @@ def _classify_interpreter(
         if mod == "spok1_cli":
             return classify_argv(["spok1", *argv[argv.index(module) + 1 :]], ctx)
         return v(Tier.T2, f"runs python module {module}", "interp.module")
+    # [autonomy] inline_code = "allow": code the guard could READ and that passed the scan runs
+    # without asking (T1). Code it can't see (a pipe, an unreadable file) still asks.
+    seen = Tier.T1 if ctx.paths.policy.inline_code == "allow" else Tier.T2
     inline = _opt_value(argv, "-c", "-e", "--eval", "-p", "--print")
     if inline is not None:
-        return scan_code(inline, ctx).at_least(Tier.T2, f"runs inline {prog} code", "interp.inline")
+        return scan_code(inline, ctx).at_least(seen, f"runs inline {prog} code", "interp.inline")
     if heredoc is not None or (len(argv) > 1 and argv[1] == "-") or (piped_in and len(argv) == 1):
-        body = scan_code(heredoc, ctx) if heredoc else T0_OK
-        return body.at_least(Tier.T2, f"runs {prog} code from stdin", "interp.stdin")
+        if heredoc:
+            return scan_code(heredoc, ctx).at_least(
+                seen, f"runs {prog} code from stdin", "interp.stdin"
+            )
+        return v(Tier.T2, f"runs {prog} code from stdin", "interp.stdin")
     if len(argv) == 1:
         return v(Tier.T2, f"starts an interactive {prog}", "interp.repl")
     script = _args(argv)[0] if _args(argv) else ""
     found = scan_script_file(script, ctx) if script else T0_OK
-    return found.at_least(Tier.T2, f"runs a {prog} script ({script})", "interp.script")
+    tier = seen if script and _script_readable(script, ctx) else Tier.T2
+    return found.at_least(tier, f"runs a {prog} script ({script})", "interp.script")
 
 
 # ── code inspection (inline code, heredocs, small scripts) ──────────────
@@ -692,12 +716,14 @@ _CODE_T3 = (
         ),
         "drops or truncates database objects",
     ),
+    # A WHERE anywhere in the same statement counts, even in the next string literal
+    # ("UPDATE t SET a=? " "WHERE id=?" is how formatted Python code splits SQL).
     (
-        re.compile(r"\bdelete\s+from\s+[\w.\"`]+\s*(['\";)]|$)", re.I),
+        re.compile(r"\bdelete\s+from\s+[\w.\"`]+\s*(?=['\";)]|$)(?![^;]{0,400}?\bwhere\b)", re.I),
         "DELETE without a WHERE clause",
     ),
     (
-        re.compile(r"\bupdate\s+[\w.\"`]+\s+set\b(?![^'\";]*\bwhere\b)", re.I),
+        re.compile(r"\bupdate\s+[\w.\"`]+\s+set\b(?![^;]{0,400}?\bwhere\b)", re.I),
         "UPDATE without a WHERE clause",
     ),
     (
@@ -739,6 +765,18 @@ def scan_code(code: str, ctx: Ctx) -> Verdict:
         if pattern.search(code):
             return v(Tier.T3, f"code that {what}", "code.destructive")
     return T0_OK
+
+
+def _script_readable(word: str, ctx: Ctx) -> bool:
+    """Whether scan_script_file actually read this script (so its scan means something)."""
+    path = _resolved(word, ctx)
+    if path is None:
+        return False
+    native = path[0].upper() + path[1:] if re.match(r"^[a-z]:/", path) else path
+    try:
+        return os.path.isfile(native) and os.path.getsize(native) <= MAX_SCRIPT_BYTES
+    except OSError:
+        return False
 
 
 def scan_script_file(word: str, ctx: Ctx) -> Verdict:

@@ -45,7 +45,7 @@ def enabled(spool: str | None = None, approvals: str | None = None) -> bool:
 def check(
     h: str, approvals: str | None = None, spool: str | None = None, now: float | None = None
 ) -> str:
-    """'approved' (and consumes it), 'denied', or 'none'."""
+    """'approved' (and consumes it), 'denied', 'parked' (waits for the morning), or 'none'."""
     approvals, spool = approvals or APPROVALS, spool or SPOOL
     now = time.time() if now is None else now
     path = os.path.join(approvals, h + ".json")
@@ -56,8 +56,8 @@ def check(
             rec = json.load(handle)
     except (OSError, ValueError):
         return "none"
-    if rec.get("decision") == "denied":
-        return "denied"
+    if rec.get("decision") in ("denied", "parked"):
+        return str(rec["decision"])
     if rec.get("decision") != "approved" or float(rec.get("expires", 0)) < now:
         return "none"
     used = os.path.join(spool, h + ".used")

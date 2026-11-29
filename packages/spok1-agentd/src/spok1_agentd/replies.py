@@ -1,7 +1,7 @@
 """Read the owner's replies in agentd's channels by REST polling (no gateway, no Claude usage).
 
 Only messages from the owner's Discord ID count. Commands: ack N · snooze N 2h · noise N · do it N.
-Approvals: approve N CODE [nobackup] · deny N.
+Approvals: approve N · deny N · approve all (everything parked overnight).
 Learning: revert N (undo change #N) · yes N / no N (answer question QN).
 """
 
@@ -35,7 +35,12 @@ class Reader(Protocol):
     ) -> list[dict[str, Any]]: ...
 
 
+APPROVE_ALL = re.compile(r"^\s*approve\s+all\s*$", re.IGNORECASE)
+
+
 def parse(text: str) -> tuple[str, int, str] | None:
+    if APPROVE_ALL.match(text):
+        return "approve", 0, "all"
     m = COMMAND.match(text)
     if not m:
         return None

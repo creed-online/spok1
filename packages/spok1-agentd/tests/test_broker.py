@@ -83,7 +83,7 @@ def decision(out: dict[str, Any] | None) -> str:
     return "pass" if out is None else str(out["hookSpecificOutput"]["permissionDecision"])
 
 
-def test_t3_card_code_and_single_use(env: dict[str, Any]) -> None:
+def test_t3_card_and_single_use(env: dict[str, Any]) -> None:
     call = bash('sqlite3 test.db "DROP TABLE users"', env["proj"])
     v, out = decide(call, None, env["home"])
     assert (
@@ -102,11 +102,9 @@ def test_t3_card_code_and_single_use(env: dict[str, Any]) -> None:
     assert (
         "✅ copied" in card["content"] and "verified" in card["content"]
     )  # automatic sqlite backup
-    code = env["broker"].db.one("SELECT code FROM approvals WHERE id=1")["code"]
-    assert "needs its confirm code" in env["broker"].decide(1, "approve", [])  # no code: refused
-    assert "needs its confirm code" in env["broker"].decide(1, "approve", ["WRONG1"])
+    assert "`approve 1`" in card["content"]  # no confirm code any more (owner decision 2026-11-29)
     assert decision(decide(call, None, env["home"])[1]) == "deny"  # still waiting
-    assert "approved" in env["broker"].decide(1, "approve", [code.lower()])
+    assert "approved" in env["broker"].decide(1, "approve", [])
     v, out = decide(call, None, env["home"])
     assert out is None and v.rule.startswith("broker:")  # allowed once
     assert decision(decide(call, None, env["home"])[1]) == "deny"  # but only once
@@ -131,15 +129,13 @@ def test_deny_and_expiry(env: dict[str, Any]) -> None:
     assert "already expired" in env["broker"].decide(2, "approve", ["X"])
 
 
-def test_no_backup_needs_explicit_nobackup(env: dict[str, Any]) -> None:
+def test_no_backup_is_shown_on_the_card(env: dict[str, Any]) -> None:
     call = bash("rm -rf /srv/old-data", env["proj"])
     decide(call, None, env["home"])
     env["broker"].scan()
     card = env["poster"].sent[0]["content"]
-    assert "⚠️ no automatic backup" in card and "nobackup" in card
-    code = env["broker"].db.one("SELECT code FROM approvals WHERE id=1")["code"]
-    assert "no verified backup" in env["broker"].decide(1, "approve", [code])
-    assert "approved" in env["broker"].decide(1, "approve", [code, "nobackup"])
+    assert "⚠️ no automatic backup" in card
+    assert "approved" in env["broker"].decide(1, "approve", [])
 
 
 def test_agent_cannot_approve_itself(env: dict[str, Any]) -> None:

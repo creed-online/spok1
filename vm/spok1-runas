@@ -21,7 +21,9 @@ case "${1:-}" in
     cwd="$2"; model="$3"; turns="$4"; agent="${5:-}"
     case "$model" in haiku|sonnet|opus) ;; *) echo "bad model" >&2; exit 2 ;; esac
     [[ "$turns" =~ ^[0-9]+$ ]] && [ "$turns" -le 200 ] || { echo "bad max_turns" >&2; exit 2; }
-    case "$cwd" in /home/spok1/work|/home/spok1/projects/*) ;; *) echo "bad cwd" >&2; exit 2 ;; esac
+    # anywhere in spok1's home (resume jobs run where a parked step was filed), nothing else
+    case "$cwd" in /home/spok1/*) ;; *) echo "bad cwd" >&2; exit 2 ;; esac
+    case "$cwd" in *..*) echo "bad cwd" >&2; exit 2 ;; esac
     [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || { echo "no headless token" >&2; exit 2; }
     cd "$cwd"
     args=(-p --model "$model" --max-turns "$turns" --output-format json --no-session-persistence)

@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -72,12 +72,15 @@ class Daemon:
         )
         self.jobs: dict[str, dict[str, Any]] = {}
         self.bot_watch = watchers.BotWatch()
+        self.autonomy = load_autonomy(settings.policy_path)
         self.broker = Broker(
             db,
             discord,
             settings.owner_id,
             self.channels.get("approvals") or self.channels.get("alerts"),
             clock=clock,
+            t3_auto=self.autonomy.get("t3_auto", "off"),
+            is_quiet=self.quiet,
         )
         self.governor = Governor(
             db, start_job or self._start_job, max_parallel=settings.max_parallel_jobs, clock=clock
@@ -94,11 +97,16 @@ class Daemon:
         return actions
 
     # ── jobs ───────────────────────────────────────────────────────────
+    def quiet(self, now: float) -> bool:
+        return in_quiet_hours(now, self.s.timezone, self.s.quiet_start, self.s.quiet_end)
+
     def _start_job(self, job: dict[str, Any]) -> Any:
         cwd = str(self.s.work_dir)
         project_dir = self.s.work_dir.parent / "projects" / str(job["project"])
         if job["project"] != "global" and project_dir.is_dir():
             cwd = str(project_dir)
+        if job.get("cwd") and allowed_job_cwd(str(job["cwd"])):
+            cwd = str(job["cwd"])  # resume jobs run where the parked step was filed
         prompt = str(job.get("prompt") or "")
         return runner.start(
             job.get("agent"),
@@ -364,7 +372,16 @@ class Daemon:
                     log.warning("reply ack failed: %s", exc)
             return text
         if reply.verb in ("approve", "deny"):
-            text = self.broker.decide(reply.alert_id, reply.verb, reply.arg.split())
+            if reply.verb == "approve" and reply.arg == "all" and reply.alert_id == 0:
+                text, ids = self.broker.approve_all()
+            else:
+                row = self.db.one("SELECT state FROM approvals WHERE id=?", (reply.alert_id,))
+                was_parked = row is not None and row["state"] == "parked"
+                text = self.broker.decide(reply.alert_id, reply.verb, reply.arg.split())
+                ids = [reply.alert_id] if was_parked and reply.verb == "approve" else []
+            for job in self.broker.resume_jobs(ids, allowed_job_cwd):
+                self.jobs[str(job["id"])] = job
+                self.governor.enqueue(job)
             if self.discord is not None:
                 try:
                     self.discord.send(reply.channel_id, text, reply_to=reply.message_id)
@@ -472,12 +489,29 @@ class Daemon:
         if self.due("deadman", now):
             self.ping_deadman()
         self._daily_digest(now)
+        self._morning_approvals(now)
         self._nightly_learning(now)
         self._send_learning_report(now)
         try:
             self.notifier.flush()
         except DiscordError as exc:
             log.warning("flush failed: %s", exc)
+
+    def _morning_approvals(self, now: float) -> None:
+        """Once a day, when quiet hours end: what was auto-approved and what is waiting."""
+        if self.quiet(now):
+            return
+        local = datetime.fromtimestamp(now, ZoneInfo(self.s.timezone))
+        h, m = parse_hhmm(self.s.quiet_end)
+        day = local.strftime("%Y-%m-%d")
+        if (local.hour, local.minute) < (h, m) or self.db.get("approvals:morning") == day:
+            return
+        self.db.put("approvals:morning", day)
+        try:
+            self.broker.morning_report()
+        except DiscordError as exc:
+            log.warning("morning approvals message failed: %s", exc)
+            self.db.put("approvals:morning", "")
 
     def _daily_digest(self, now: float) -> None:
         local = datetime.fromtimestamp(now, ZoneInfo(self.s.timezone))
@@ -507,6 +541,26 @@ class Daemon:
                 log.exception("tick failed")
                 self.ping_deadman(fail=True)
             time.sleep(2)
+
+
+def allowed_job_cwd(cwd: str) -> bool:
+    """Agent jobs may run anywhere in the agent user's home, nowhere else (the wrapper agrees)."""
+    return cwd.startswith("/home/spok1/") and ".." not in cwd and "\n" not in cwd
+
+
+def load_autonomy(path: Path) -> dict[str, str]:
+    """[autonomy] from the owner's guardrails.toml (agentd only reads it)."""
+    import tomllib
+
+    try:
+        with path.open("rb") as handle:
+            data = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+    auto: Any = data.get("autonomy")
+    if not isinstance(auto, dict):
+        return {}
+    return {str(k): str(v) for k, v in cast(dict[str, Any], auto).items()}
 
 
 def state_paths(settings: Settings) -> Path:

@@ -545,7 +545,8 @@ def test_wrapper_only_allows_fixed_subcommands(path: str) -> None:
     text = (Path(__file__).resolve().parents[3] / path).read_text(encoding="utf-8")
     assert (
         "unset ANTHROPIC_API_KEY" in text
-        and 'case "$cwd" in /home/spok1/work|/home/spok1/projects/*)' in text
+        and 'case "$cwd" in /home/spok1/*)' in text
+        and 'case "$cwd" in *..*)' in text
     )
     assert "eval" not in text and "bash -c" not in text
 

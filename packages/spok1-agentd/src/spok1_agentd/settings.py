@@ -32,6 +32,7 @@ class Settings:
     state_dir: Path = Path("/var/lib/spok1d")
     brain_dir: Path = Path("/home/spok1/brain")
     work_dir: Path = Path("/home/spok1/work")
+    policy_path: Path = Path("/etc/spok1/guardrails.toml")  # read for [autonomy]
     run_as: str = "spok1"  # agent jobs run as this user (via the sudo wrapper)
     timezone: str = "Asia/Kolkata"
     quiet_start: str = "23:00"
@@ -66,6 +67,7 @@ def load(path: Path | None = None) -> Settings:
         ("SPOK1D_STATE", "state_dir"),
         ("SPOK1_BRAIN_DIR", "brain_dir"),
         ("SPOK1_WORK_DIR", "work_dir"),
+        ("SPOK1_POLICY", "policy_path"),
     ):
         if values.get(key):
             setattr(s, attr, Path(values[key]))

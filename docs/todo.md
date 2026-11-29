@@ -229,6 +229,17 @@ This tracks building spok1, phase by phase. The spec is [prd.md](prd.md), the di
 - [x] Dead-man switch: healthchecks.io ping every 5 min (`/fail` on errors), DOWN alert on Discord + email
 - [x] `remind` skill (covers scheduling too); remember-X → Mem0, dated items → Mem0 + reminder
 - [x] Tests: 34 for agentd and the broker (357 in the repo)
+- [x] **Overnight autonomy (2026-11-29)**, after the agent asked for permission every ~5 min overnight:
+  - [x] Guard false positives fixed: shell keywords (`for`/`do`/`done`…), `command -v`, `read`/`:`/`shift`, SQL `DELETE`/`UPDATE` with a `WHERE`
+  - [x] `[autonomy]` in the policy (owner-installed from `claude/autonomy.example.toml`): `inline_code = "allow"` (scanned inline code is T1), `night_mode = "park"`, `t3_auto = "with-backup"`, quiet hours + timezone
+  - [x] Night (23:00–07:30 IST): a T2 step is **parked**, the agent skips it and keeps working; T3 runs on its own after a verified backup, otherwise it is parked
+  - [x] One 07:30 "🌅 Overnight approvals" message: what was auto-approved (with backup) and what's waiting; `approve all` resumes the parked steps as one job per folder
+  - [x] Simpler cards: `approve N` / `deny N`, no confirm code
+  - [x] VM grants (owner-installed from `claude/grants.vm.example.toml`, until 2026-12-28): push `agent/*` branches, open draft PRs; `main` pushes and merges still ask
+  - [x] Verified on the VM: scripts, agent-branch push and draft PR pass; push `main` and merge ask; `.env` denied. 391 tests
+  - [ ] First real overnight run (2026-11-29 night) and the 07:30 message
+  - [ ] Laptop: reinstall the guard and append `[autonomy]` (owner, admin PowerShell)
+  - [ ] Gap: an identical command parked again on a later night isn't re-listed until the 2-day cleanup
 
 **✅ Checkpoint 5: PASSED 2026-11-27**
 - [x] A T2 action produces a Discord card (🔐 Allow/Deny relay); deny stops it, and no answer means no

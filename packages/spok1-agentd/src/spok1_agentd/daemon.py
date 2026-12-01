@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from spok1_agentd import hq, learning, replies, runner, scheduler, watchers
+from spok1_agentd import hq, learning, replies, runner, scheduler, usage, watchers
 from spok1_agentd.broker import Broker
 from spok1_agentd.db import DB
 from spok1_agentd.discord_api import Discord, DiscordError
@@ -441,6 +441,10 @@ class Daemon:
             self.run(
                 ["sudo", "-n", "-u", self.s.run_as, "/opt/spok1/bin/spok1-runas", "git-pull-brain"]
             )
+            try:
+                usage.ingest_episodes(self.db, self.s.brain_dir)
+            except Exception:  # accounting must never break the loop
+                log.warning("usage ingest failed", exc_info=True)
             _loaded, problems = scheduler.sync(self.db, self.s.brain_dir, self.s.timezone, now)
             for p in problems:
                 self.notifier.notify(

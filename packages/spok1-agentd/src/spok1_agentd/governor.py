@@ -7,13 +7,18 @@ waits for tomorrow and raises an alert.
 
 from __future__ import annotations
 
+import json
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from spok1_agentd import usage
 from spok1_agentd.db import DB
 from spok1_agentd.runner import JobResult, parse_result
+
+log = logging.getLogger(__name__)
 
 BACKOFF_SECONDS = 30 * 60
 PRIORITY_ORDER = {"P1": 0, "P2": 1, "P3": 2}
@@ -63,7 +68,9 @@ class Governor:
             out, err = r.proc.communicate()
             result = parse_result(out, err, r.proc.returncode, r.model)
             self.db.exec(
-                "UPDATE runs SET finished=?, status=?, turns=?, units=?, cost_usd=?, summary=? WHERE id=?",
+                "UPDATE runs SET finished=?, status=?, turns=?, units=?, cost_usd=?, summary=?,"
+                " input_tokens=?, output_tokens=?, cache_read=?, cache_write=?, models=?,"
+                " agent=?, task_type=? WHERE id=?",
                 (
                     now,
                     result.status,
@@ -71,9 +78,20 @@ class Governor:
                     result.units,
                     result.cost_usd,
                     result.summary[:1000],
+                    result.input_tokens,
+                    result.output_tokens,
+                    result.cache_read,
+                    result.cache_write,
+                    json.dumps(result.models),
+                    r.job.get("agent"),
+                    r.job.get("task_type") or r.job.get("type"),
                     r.run_id,
                 ),
             )
+            try:
+                usage.record_run(self.db, r.run_id)
+            except Exception:  # accounting must never break the governor
+                log.warning("usage accounting failed for run %s", r.run_id, exc_info=True)
             if result.status == "limited":
                 self.db.put("governor:paused_until", str(now + BACKOFF_SECONDS))
             self.running.remove(r)

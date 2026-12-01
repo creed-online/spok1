@@ -6,6 +6,7 @@ import logging
 import sys
 
 from spok1_agentd import settings as settings_mod
+from spok1_agentd import usage
 from spok1_agentd.daemon import Daemon
 from spok1_agentd.db import DB
 from spok1_agentd.discord_api import Discord, DiscordError
@@ -16,6 +17,20 @@ def build() -> Daemon:
     db = DB(s.db_path)
     discord = Discord(s.bot_token) if s.bot_token else None
     return Daemon(s, db, discord)
+
+
+def _usage_cmd(rest: list[str], db: DB) -> int:
+    """`usage [--days N]`: read-only usage summary from learning.db."""
+    days = 7.0
+    if "--days" in rest:
+        try:
+            days = float(rest[rest.index("--days") + 1])
+        except (IndexError, ValueError):
+            print("usage: spok1-agentd usage [--days N]", file=sys.stderr)
+            return 2
+    since = usage.since_days(days)
+    print(usage.render(usage.summary(db, since), usage.calibration(db, since)))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,6 +50,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         print("jobs:", d.db.one("SELECT COUNT(*) AS n FROM jobs WHERE enabled=1")["n"])  # type: ignore[index]
         return 0
+    if cmd == "usage":
+        return _usage_cmd(args[1:], DB(s.db_path))
     missing = settings_mod.missing(s)
     if missing:
         print(

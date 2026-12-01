@@ -103,6 +103,7 @@ def render_episode(
     marker: sessions.Marker,
     digest: transcript.Digest,
     when: datetime,
+    usage: dict[str, Any] | None = None,
 ) -> str:
     front: dict[str, Any] = {
         "id": episode_id,
@@ -122,6 +123,9 @@ def render_episode(
             "tools_used": digest.tools_used,
         },
     }
+
+    if usage and usage.get("models"):
+        front["signals"]["usage"] = usage
 
     def section(title: str, body: str | list[str]) -> str:
         if isinstance(body, list):
@@ -241,6 +245,7 @@ def capture_one(marker_path: Path, brain: Path, machine: str) -> str:
                 marker=marker,
                 digest=digest,
                 when=when,
+                usage=transcript.usage(Path(marker.transcript_path)),
             ),
             encoding="utf-8",
         )

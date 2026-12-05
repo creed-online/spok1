@@ -4,7 +4,7 @@ An open-source personal agent system with a self-improving brain, built by **Vel
 
 spok1 runs an always-on Claude Code manager on a small cloud VM. You reach it from your phone (Discord), from any computer with Claude Code, and from the Claude apps. It creates project agents and whole agent teams on demand, and acts on its own through schedules and watchers. It learns how you work from real outcome signals and gets measurably better over time. Anything risky needs your approval: guardrails enforced in code, not prompts.
 
-> **Status: design phase.** No code yet. This repo holds the spec and the build plan.
+> **Status: built and in daily use.** The guard hook, the agentd runtime and the laptop/VM setup are working, with tests and CI on Linux and Windows. What's still open is tracked in [docs/todo.md](docs/todo.md).
 
 ## Key ideas
 

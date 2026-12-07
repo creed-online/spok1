@@ -7,6 +7,11 @@ Decisions (PRD §6, owner decision 3a: the guard only ever makes things stricter
   T3         → "deny": needs two-key approval through the broker (Phase 5)
   FORBIDDEN  → "deny"
   guard error → exit 2 (blocks the call): it fails closed.
+
+With `[autonomy] ask_only = "money"` (owner rule 2026-12-07) the owner is asked ONLY about
+money (money.py): a money T2/T3 asks (laptop prompt; VM prompt by day, parked at night, T3 is
+never auto-approved); every other T2/T3 and all T0/T1 return "allow", so neither the guard nor
+Claude Code prompts. FORBIDDEN is still denied.
 """
 
 from __future__ import annotations
@@ -71,11 +76,23 @@ def decide(
         active, _problems = grants.load(grants.default_path(ctx.policy_path))
         command = str(tool_input.get("command") or tool_input.get("file_path") or "")
         verdict = grants.apply(verdict, active, ctx.n(ctx.cwd), command, ctx.n)
+    money_only = policy.ask_only == "money"
+    if money_only and verdict.tier in (Tier.T2, Tier.T3):
+        from spok1_guard.money import money_reason
+
+        why = money_reason(verdict, tool_name, tool_input)
+        if not why:  # owner rule: only money is asked; everything else just runs (logged)
+            return Verdict(
+                Tier.T1, f"not money-related, runs without asking: {verdict.reason}", verdict.rule
+            ), _allow()
+        verdict = Verdict(verdict.tier, f"money ({why}): {verdict.reason}", verdict.rule)
     if verdict.tier not in (Tier.T2, Tier.T3):
-        return verdict, _output(verdict)
+        return verdict, (_allow() if money_only and verdict.tier <= Tier.T1 else _output(verdict))
     from spok1_guard import broker
 
     if not broker.enabled():  # the laptop: no broker, plain ask / deny
+        if money_only:  # money is the one thing the owner is asked about: a prompt, not a block
+            return verdict, _ask(verdict)
         return verdict, _output(verdict)
     h = broker.action_hash(tool_name, tool_input, ctx.n(ctx.cwd))
     state = broker.check(h)
@@ -110,7 +127,7 @@ def decide(
     )
     if parked:
         return verdict, _deny(verdict, PARKED_NOTE)
-    if policy.t3_auto == "with-backup":
+    if policy.t3_auto == "with-backup" and not money_only:  # money is never auto-approved
         note = (
             f"spok1 approves this automatically (request {h[:8]}) once it has made a verified "
             "backup. Wait about 30 seconds, then retry this EXACT command once. If it's refused "
@@ -132,6 +149,27 @@ PARKED_NOTE = (
     "your final report under 'Parked for the morning'. The owner approves parked steps in the "
     "morning and spok1 then runs them."
 )
+
+
+def _allow() -> dict[str, Any]:
+    """Skip Claude Code's own prompt: the guard has decided (managed deny rules still apply)."""
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "allow",
+            "permissionDecisionReason": "spok1 guard: not money-related, no approval needed",
+        }
+    }
+
+
+def _ask(verdict: Verdict) -> dict[str, Any]:
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": f"spok1 guard · money, needs your OK: {verdict.reason}",
+        }
+    }
 
 
 def _deny(verdict: Verdict, note: str) -> dict[str, Any]:

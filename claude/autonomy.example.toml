@@ -13,5 +13,10 @@ night_mode = "park"
 # listed in the morning message. No verified backup: parked at night, a card by day.
 # FORBIDDEN (secrets, the guard itself, the API key) is never approved.
 t3_auto = "with-backup"
+# HARD RULE (owner, 2026-12-07): ask ONLY about money, directly or indirectly: payments and
+# billing, paid cloud resources, headless Claude runs, ad spend, dropping or bulk-deleting
+# business data. Everything else runs without a prompt (still logged in the audit trail).
+# Money steps are never auto-approved. FORBIDDEN (secrets, the guard itself) stays blocked.
+ask_only = "money"
 quiet_hours = "23:00-07:30"
 timezone = "Asia/Kolkata"

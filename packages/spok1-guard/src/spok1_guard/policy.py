@@ -71,6 +71,9 @@ class Policy:
         self.inline_code = "ask"  # "allow": inline code/scripts that pass the scan run (T1)
         self.night_mode = "off"  # "park": in quiet hours, T2 steps are parked, not prompted
         self.t3_auto = "off"  # "with-backup": T3 is approved once a verified backup exists
+        # owner rule 2026-12-07. "money": ask ONLY for money-related actions (money.py); every
+        # other T2/T3 action runs without a prompt. FORBIDDEN stays blocked either way.
+        self.ask_only = "all"
         self.quiet_hours: tuple[str, str] = ("23:00", "07:30")
         self.timezone = "Asia/Kolkata"
         self.raw: dict[str, Any] = {}
@@ -118,6 +121,7 @@ def load_policy(path: str | os.PathLike[str] | None) -> Policy:
         ("inline_code", ("ask", "allow")),
         ("night_mode", ("off", "park")),
         ("t3_auto", ("off", "with-backup")),
+        ("ask_only", ("all", "money")),
     )
     for key, allowed in choices:
         value = auto.get(key)

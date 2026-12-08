@@ -39,6 +39,8 @@ One private web app, installable on a phone, where the owner can do all of the f
 | Time from an approval card to the owner's answer, daytime | median under 10 min |
 | HQ's own Claude usage | zero; it only uses Claude when the owner sends a message |
 | HQ's memory on the VM | under 150 MB resident |
+| Lighthouse mobile score, every page | 90 or more for performance and accessibility |
+| Open HQ from the Home Screen to a usable Home | under 1 s when cached, under 2.5 s cold on 4G |
 
 ### Non-goals
 
@@ -54,7 +56,7 @@ In priority order. When two conflict, the earlier one wins.
 
 1. **Easy for anyone.** Every screen answers "what's happening, and what do I need to do?" in plain words. No jargon such as T2, P3 or session id on the main screens; those live in details.
 2. **Looks really good, with intent.** It follows the "Proceedings" design system (§6). It must not look like generic AI-generated UI.
-3. **Phone first.** Every action works one-handed on a phone. The desktop gets more space, not more features.
+3. **Phone first.** The phone is the main device (owner, 2026-12-08). Every screen is designed and tested at phone size first, and every action works one-handed. The desktop gets more space, not more features. §6.1 has the rules.
 4. **Ask only about money.** This is the hard rule from 2026-12-07. The guard already enforces it (`ask_only = "money"`). HQ never adds approval prompts of its own except a confirmation before destructive actions in HQ itself (§10, §11).
 5. **No new running cost.** It runs on the existing VM with no new Azure resources. Browsing HQ uses no Claude usage.
 6. **The daily feature first.** Build what the owner will open every day (see and talk) before infrastructure.
@@ -95,6 +97,39 @@ Every page is in the prototype. **H** is the build phase it ships in (§13).
 - **Transcripts:** attention shading. Older lines fade back and new lines "denoise" in. With reduced motion, lines simply appear.
 - **Money approvals** appear as footnotes in reports and on Home, linked to the full card.
 - **Accessibility:** WCAG AA contrast in all six palettes, touch targets of 44 px or more, full keyboard use, `prefers-reduced-motion` respected, and every 3D view has a list equivalent.
+
+### 6.1 Phone first (the main device)
+
+Most use is on a phone, installed to the Home Screen. Design for a 360–430 px wide screen first; at 900 px and wider the desktop layout adds the side rail and side panels.
+
+**Layout and reach**
+- A bottom tab bar (Home, Agents, Inbox, Reports, More) sits in thumb reach, with the Inbox badge showing what needs you. Primary actions sit in the bottom third of the screen.
+- The Ask button (+) floats above the tab bar on every page. The Talk box on an agent stays pinned above the keyboard while you type.
+- The layout respects the notch and home indicator (`viewport-fit=cover` with `env(safe-area-inset-*)`) and uses `dvh` units, so nothing jumps when the browser bars move.
+- One column. No horizontal scrolling of a page; only code and log lines scroll sideways, inside their own box.
+
+**Touch**
+- Targets are 44 px or more with at least 8 px between them. Nothing depends on hover; details that are on hover on the desktop open with a tap or a long-press on the phone.
+- Swipe is only a shortcut, never the only way: swipe an alert to snooze or ack. **Money approvals are never a swipe**; they open the card and need a tap on Approve (and the typed code for T3).
+- Confirmations and pickers open as bottom sheets, not centred pop-ups.
+- Text inputs are 16 px or larger, so iOS doesn't zoom in on focus.
+
+**Pages on a phone**
+- **Agents:** the tree is an indented list with expand and collapse, and status chips. The canvas tree is for wide screens only.
+- **Agent:** the live log follows the newest line. If you scroll up it stops following and shows a "Jump to latest" pill. Lines wrap; long commands collapse to one line with tap to expand.
+- **Inbox:** one card per item with the main action as a full-width button.
+- **Reports:** short sections with the result first; tables turn into stacked rows.
+- **Brain:** the map takes the top of the screen and the list slides up as a bottom sheet. On a weak phone, or with "Reduce motion" on, it opens straight to the list.
+
+**Speed and connection**
+- First load under 150 KB compressed, not counting fonts and three.js. three.js only loads on the Brain page.
+- The service worker serves the shell instantly. Without a connection, HQ shows the last known state with an "offline" marker.
+- Live streams survive the phone sleeping or switching networks: SSE reconnects and resumes from the last event id, so no log lines are lost or repeated.
+
+**Installed app**
+- It runs standalone (no browser bars), follows the phone's light or dark mode, and shows the "needs you" count as an app-icon badge (Badging API, where the phone supports it).
+- Push notifications have actions where that's safe: ack and snooze for alerts. A money approval always opens the app.
+- Settings has a "Send a test push" button and shows whether this phone is installed and subscribed.
 
 ## 7. Architecture
 
@@ -190,6 +225,7 @@ New dependencies are allowed whenever a requirement needs one (owner, 2026-12-08
 | three.js r128, vendored as a static file | The brain map. It's served locally because HQ has no internet-facing CDN dependency. |
 | htmx, vendored as a static file | Already decided in tech-stack.md; listed here because it's the first real use. |
 | The three fonts, vendored | Self-hosted, so pages render offline and nothing calls out to Google Fonts. |
+| Playwright (Python), dev only | Phone tests: runs every page in iPhone and Pixel emulation, checks layout and takes screenshots. |
 
 SSE uses FastAPI's built-in `StreamingResponse`, so there's no extra package.
 
@@ -199,7 +235,7 @@ Each phase ends at a ✅ checkpoint, like the main tracker. Every phase ships wi
 
 ### H0: Design freeze (no running code)
 - [ ] H0.1 Finish the brain map backlog (§15) in the prototype and get the owner's sign-off.
-- [ ] H0.2 Review every page on a real phone in two palettes; fix what's clumsy.
+- [ ] H0.2 Review every page on a real phone in two palettes against §6.1; fix what's clumsy. The phone layout is signed off before the desktop one.
 - [x] H0.3 Answer the open decisions in §14 (2026-12-08).
 - [ ] H0.4 Move the approved prototype into `docs/design/hq-app.html` as the visual reference.
 - ✅ The owner approves the design and this PRD.
@@ -209,6 +245,7 @@ Each phase ends at a ✅ checkpoint, like the main tracker. Every phase ships wi
 - [ ] spok1-web: the app shell, Tailscale identity auth, the six palettes, Home, Agents tree, and Agent page with a live log over SSE (read-only).
 - [ ] `tailscale serve` set up by `vm/root-setup.sh`, so it can be rerun safely.
 - [ ] Tests: tree building from session rows, log tailing and redaction, auth rejecting a missing or wrong identity, and page render smoke tests.
+- [ ] Phone test suite (runs in every later phase too): Playwright in iPhone and Pixel emulation for every page in a light and a dark palette, checking there's no sideways scroll, targets are 44 px or more and the tab bar is visible; SSE resuming after a dropped connection; Lighthouse mobile at 90 or more.
 - ✅ On the phone, the owner watches a real task's agent tree and live logs.
 
 ### H2: Talk to any agent

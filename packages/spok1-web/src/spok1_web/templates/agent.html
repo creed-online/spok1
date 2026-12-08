@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import mast, dot, log_lines %}
+{% block main %}
+{% set sub %}{{ dot(a.status_var) }}<span data-live-status>{{ a.status_label }}</span> · {{ a.model }} · in {{ project.name }}{% endset %}
+{{ mast(a.title, sub, back=("/agents", "Agents"), right=" ") }}
+{% if finished %}<div class="banner{{ ' v' if a.status == 'failed' else '' }}"><span><b>{{ 'This agent failed.' if a.status == 'failed' else 'This agent finished.' }}</b> Its full log is below.</span></div>{% endif %}
+<div class="stats"><div><b data-stat="turns">{{ a.turns }}</b><span>turns</span></div><div><b data-stat="tokens">{{ a.tokens_text }}</b><span>tokens</span></div><div><b>{{ a.time_text }}</b><span>time</span></div><div><b>{{ a.model or '–' }}</b><span>model</span></div></div>
+<div class="tabsrow" role="tablist">{% for k, label, n in tabs %}<a class="tabl" role="tab" href="{{ base_url }}?tab={{ k }}" aria-selected="{{ 'true' if k == tab else 'false' }}">{{ label }}{% if n is not none %}<em>{{ n }}</em>{% endif %}</a>{% endfor %}</div>
+<section class="gs"><div class="panel">
+{% if tab == 'transcript' %}
+<div class="lines" id="L" data-live data-stream="{{ stream }}" data-last="{{ last_seq }}" role="log" aria-live="off" aria-label="Log of {{ a.title }}">{{ log_lines(events) }}</div>
+{% if not events %}<p class="none" data-empty>Nothing logged yet.</p>{% endif %}
+<p class="cap" style="display:flex;gap:8px;align-items:center">attention <i style="display:inline-block;width:80px;height:8px;background:linear-gradient(90deg,transparent,var(--ult))"></i> what the agent weighed most</p>
+<form class="chat"><input aria-label="Message to {{ a.title }}" placeholder="Talking to agents arrives in the next update" autocomplete="off" disabled><button class="btn" type="button" disabled>Send</button></form>
+<p class="cap">Talking to agents arrives in the next update.</p>
+{% else %}
+{% for t in tools %}<details><summary><b>{{ t.head }}</b><span>{{ t.summary }}</span><span>{{ t.time }}</span></summary><pre>{{ t.text }}</pre></details>
+{% else %}<p class="none">No tool calls yet.</p>{% endfor %}
+{% endif %}
+</div>
+<aside><div class="panel"><h3>About this run</h3><dl class="kv"><dt>Project</dt><dd>{{ project.name }}</dd><dt>Started</dt><dd>{{ a.started_text }}</dd><dt>Folder</dt><dd style="font:13px 'IBM Plex Mono',monospace;overflow-wrap:anywhere">{{ folder }}</dd>{% if parent %}<dt>Started by</dt><dd><a href="{{ parent.url }}">{{ parent.title }}</a></dd>{% endif %}</dl></div>
+<div class="panel"><h3>Sub-agents</h3>{% if children %}<table class="t"><tbody>{% for c in children %}<tr data-go="{{ c.url }}"><td>{{ dot(c.status_var) }}<a href="{{ c.url }}" style="text-decoration:none">{{ c.title }}</a></td><td class="r">{{ c.status_label }}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="none">None.</p>{% endif %}</div></aside></section>
+{% endblock %}

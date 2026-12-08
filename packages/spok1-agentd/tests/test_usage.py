@@ -212,8 +212,7 @@ def test_cli_prints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
     seeded_db = DB(path)
     usage.ingest_episodes(seeded_db, brain_with(tmp_path))
     monkeypatch.setattr(
-        cli.settings_mod,
-        "load",
+        "spok1_agentd.settings.load",
         lambda *a, **k: SimpleNamespace(db_path=path),  # type: ignore[arg-type]
     )
     assert cli.main(["usage", "--days", "36500"]) == 0

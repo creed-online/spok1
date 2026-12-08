@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -88,3 +89,72 @@ def digest(path: Path) -> Digest:
     if len(text) > MAX_CHARS:
         text = "[…earlier part of the session omitted…]\n\n" + text[-MAX_CHARS:]
     return Digest(text, user_turns, assistant_turns, sorted(set(tools)))
+
+
+def _count(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return 0
+    return max(0, int(value))
+
+
+def _usage_files(path: Path) -> list[Path]:
+    files = [path]
+    sub_dir = path.parent / path.stem / "subagents"
+    with contextlib.suppress(OSError):
+        files.extend(sorted(sub_dir.glob("*.jsonl")))
+    return files
+
+
+def usage(path: Path) -> dict[str, Any]:
+    """Token usage per model for a session, counting each API message id once.
+
+    Includes sub-agent transcripts (`<session-id>/subagents/*.jsonl`) when present.
+    Returns `{"turns": n, "models": {model: {...}}}`; empty `models` if no assistant usage.
+    """
+    models: dict[str, dict[str, int]] = {}
+    seen: set[str] = set()
+    for file in _usage_files(path):
+        try:
+            raw_lines = file.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for raw in raw_lines:
+            try:
+                entry = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(entry, dict):
+                continue
+            record = cast(dict[str, Any], entry)
+            message = record.get("message")
+            if record.get("type") != "assistant" or not isinstance(message, dict):
+                continue
+            msg = cast(dict[str, Any], message)
+            model = msg.get("model")
+            raw_usage = msg.get("usage")
+            if not isinstance(model, str) or not model or model == "<synthetic>":
+                continue
+            if not isinstance(raw_usage, dict):
+                continue
+            msg_id = msg.get("id")
+            if isinstance(msg_id, str) and msg_id:
+                if msg_id in seen:
+                    continue
+                seen.add(msg_id)
+            u = cast(dict[str, Any], raw_usage)
+            row = models.setdefault(
+                model,
+                {
+                    "turns": 0,
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "cache_read": 0,
+                    "cache_write": 0,
+                },
+            )
+            row["turns"] += 1
+            row["input_tokens"] += _count(u.get("input_tokens"))
+            row["output_tokens"] += _count(u.get("output_tokens"))
+            row["cache_read"] += _count(u.get("cache_read_input_tokens"))
+            row["cache_write"] += _count(u.get("cache_creation_input_tokens"))
+    return {"turns": sum(m["turns"] for m in models.values()), "models": models}

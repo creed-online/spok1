@@ -120,7 +120,8 @@ Most use is on a phone, installed to the Home Screen. Design for a 360–430 px 
 - **Agent:** the live log follows the newest line. If you scroll up it stops following and shows a "Jump to latest" pill. Lines wrap; long commands collapse to one line with tap to expand.
 - **Inbox:** one card per item with the main action as a full-width button.
 - **Reports:** short sections with the result first; tables turn into stacked rows.
-- **Brain:** the map takes the top of the screen and the list slides up as a bottom sheet. On a weak phone, or with "Reduce motion" on, it opens straight to the list.
+- **Brain:** works like a maps app. The map fills the screen between the top bar and the tabs, and a sheet sits over it with three heights: peek (title only), half (the list for an area or one item) and full (adds Find, kind filters and Teach). Drag the handle or tap it to change height. The camera reframes so whatever the sheet doesn't cover stays in view. Opening an area or an item sets the sheet height by itself. Inside an area, only that area is labelled; Back and the mini-map sit at the top, clear of the sheet. On a weak phone, or with "Reduce motion" on, it opens straight to the list.
+- **Battery:** the 3D map only redraws while something moves or you touch it, and stops when it's off-screen.
 
 **Speed and connection**
 - First load under 150 KB compressed, not counting fonts and three.js. three.js only loads on the Brain page.
@@ -293,13 +294,13 @@ Each phase ends at a ✅ checkpoint, like the main tracker. Every phase ships wi
 
 The current tabletop map works but needs a lot of improvement (owner, 2026-12-08). Known issues to resolve in the prototype first:
 
-- **Area labels collide** on narrow screens and overlap the blocks behind them. Labels need to avoid each other and dock to the screen edge when needed.
+- ~~**Area labels collide** on narrow screens.~~ Fixed for phones in the prototype (2026-12-08): labels push apart, and other areas' labels hide inside an area. Still to do: dock labels to the screen edge when an area is half off-screen.
 - **Fact (triangle) blocks** read as grey boxes from above. Kinds need clearer silhouettes and a top-down glyph on each block.
 - **Overview framing** wastes space and the tiles are small; areas should fill the stage and scale with how many items they hold.
 - **Pins and the list** need a stronger visual link: a hover line, and a matching highlight colour.
 - **Add and remove** need clearer feedback: show where a new item came from, and give the 7-day restore a visible "Undo".
 - **Empty, loading and "3D not available" states** need proper design, not plain text.
-- **Performance budget:** 60 fps on a mid-range phone, shadows switched off below that, and the map pauses when it's off-screen.
+- **Performance budget:** 60 fps on a mid-range phone, and shadows switched off below that. (Done in the prototype: lighter shadows on phones, no redraws when idle or off-screen.)
 - **Usability test:** three people who have never seen it each find a given rule and remove it, unaided, in under 60 s.
 
 ## 16. Risks

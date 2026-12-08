@@ -152,7 +152,7 @@ spok1-agentd (unchanged role: scheduler, runner, broker, notifier)
 **Rules:**
 - **HQ never runs `claude` or shell commands itself.** It writes an intent row; agentd picks it up and runs it through the existing runner, sudo wrapper and guard. This keeps one execution path, one guard and one usage governor.
 - **Rendering:** server-rendered pages with htmx, plus three small JS islands: the agent tree (canvas), the live transcript (SSE) and the brain map (three.js). No SPA framework and no build step, as [tech-stack.md](tech-stack.md) decided. The prototype's markup and CSS port across almost as-is.
-- **Live logs:** the runner switches to `claude -p --output-format stream-json --verbose` and writes each run's events to `runs/<run_id>.jsonl`. HQ tails that file to the browser over SSE. The final result line is parsed exactly as `parse_result` does today.
+- **Live logs (changed 2026-12-08):** HQ reads Claude Code's own transcripts instead of a separate runner log. Every session writes `~/.claude/projects/<project>/<session>.jsonl`, and every sub-agent writes `<session>/subagents/agent-<id>.jsonl` plus a `.meta.json` (type, description, model, finished). That covers the manager, `claude -p` jobs and all sub-agents with no runner change. HQ tails them read-only (spok1d gets an ACL on the projects folder only) and streams them over SSE. The runner only records each job's `session_id` in `runs`, so a job links to its transcript.
 - **Auth:** `tailscale serve` terminates HTTPS. HQ accepts only requests that carry the Tailscale identity header for the owner's login, which is configured in `*.local.yaml` and never committed. Every state-changing request also needs a CSRF token. No passwords and no sessions to steal.
 - **PWA:** a manifest, icons and a service worker. The service worker caches the shell for instant open and offline "last known state". It is not used for data writes.
 
@@ -161,7 +161,7 @@ spok1-agentd (unchanged role: scheduler, runner, broker, notifier)
 | Table | Holds |
 |---|---|
 | `projects` | id, name, folder, kind, created, archived |
-| `sessions` | the agent tree: id, project, parent_id, agent, model, claude_session_id, status, started, finished, log_path, task_id |
+| `sessions` | from H2: HQ-started sessions and their links (id, project, claude_session_id, task_id). In H1 the agent tree is built from the transcript files directly, so this table isn't needed yet. |
 | `messages` | owner ↔ agent messages from HQ: session_id, role, text, ts, state (queued, running, answered) |
 | `intents` | requests from HQ to agentd: kind, payload JSON, state, result |
 | `push_subs` | Web Push subscriptions (endpoint and keys; treated as secrets, never logged) |
@@ -174,7 +174,7 @@ The existing `runs`, `jobs`, `alerts` and `events` tables stay as they are. Ever
 |---|---|
 | **Manager** (always on) | The message goes into the manager's queue, like `#command` did. |
 | **Running sub-agent** | Queued and delivered at its next turn as a note from the owner. *Verify* how to inject into a running `claude -p` session; if it isn't possible, the message is shown as "will be delivered when it finishes" and runs as below. |
-| **Finished agent (or failed)** | A new run resumes its saved conversation (`claude -p --resume <claude_session_id>`) with the owner's message, the same agent definition and the same working folder. For sub-agents spawned inside a manager session, HQ starts a new session seeded with that sub-agent's transcript (*verify* where Claude Code stores sub-agent transcripts in the current version). |
+| **Finished agent (or failed)** | A new run resumes its saved conversation (`claude -p --resume <claude_session_id>`) with the owner's message, the same agent definition and the same working folder. For sub-agents spawned inside a manager session, HQ starts a new session seeded with that sub-agent's transcript (verified: `<session>/subagents/agent-<id>.jsonl`). |
 
 - The reply shows up in that agent's transcript, marked "follow-up from you".
 - Follow-ups use the agent's original model. Opus needs the usual governor check.
@@ -243,10 +243,10 @@ Each phase ends at a ✅ checkpoint, like the main tracker. Every phase ships wi
 - ✅ The owner approved the design and this PRD (2026-12-08): "let's finalise this, and other things we will improve on the go".
 
 ### H1: See everything (the daily feature)
-- [ ] Runner: stream-json logs per run, plus the `sessions` table filled with parent and child links.
+- [ ] Transcript reader: builds the agent tree (sessions, sub-agents, nested sub-agents) and redacted live events from Claude Code's transcripts; the runner stores `session_id` per run.
 - [ ] spok1-web: the app shell, Tailscale identity auth, the six palettes, Home, Agents tree, and Agent page with a live log over SSE (read-only).
 - [ ] `tailscale serve` set up by `vm/root-setup.sh`, so it can be rerun safely.
-- [ ] Tests: tree building from session rows, log tailing and redaction, auth rejecting a missing or wrong identity, and page render smoke tests.
+- [ ] Tests: tree building from transcripts, log tailing and redaction, auth rejecting a missing or wrong identity, and page render smoke tests.
 - [ ] Phone test suite (runs in every later phase too): Playwright in iPhone and Pixel emulation for every page in a light and a dark palette, checking there's no sideways scroll, targets are 44 px or more and the tab bar is visible; SSE resuming after a dropped connection; Lighthouse mobile at 90 or more.
 - ✅ On the phone, the owner watches a real task's agent tree and live logs.
 

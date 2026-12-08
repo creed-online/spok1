@@ -11,7 +11,7 @@ import json
 import os
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, cast
 
 WRAPPER = "/opt/spok1/bin/spok1-runas"
@@ -29,6 +29,11 @@ class JobResult:
     units: int = 0
     cost_usd: float = 0.0
     model: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read: int = 0
+    cache_write: int = 0
+    models: dict[str, dict[str, int]] = field(default_factory=dict[str, dict[str, int]])
 
 
 def command(agent: str | None, model: str, max_turns: int, cwd: str) -> list[str]:
@@ -74,15 +79,56 @@ def start(
     return proc
 
 
+def _int(v: Any) -> int:
+    try:
+        return max(0, int(v))
+    except (TypeError, ValueError):
+        return 0
+
+
+_KEYS = ("input_tokens", "output_tokens", "cache_read", "cache_write")
+
+
+def parse_usage(data: dict[str, Any]) -> tuple[dict[str, int], dict[str, dict[str, int]]]:
+    """Token totals and per-model breakdown from a `claude -p` JSON result. Never raises."""
+    models: dict[str, dict[str, int]] = {}
+    mu = data.get("modelUsage")
+    if isinstance(mu, dict):
+        for name, raw in cast(dict[str, Any], mu).items():
+            if not isinstance(raw, dict):
+                continue
+            u = cast(dict[str, Any], raw)
+            models[str(name)] = {
+                "input_tokens": _int(u.get("inputTokens")),
+                "output_tokens": _int(u.get("outputTokens")),
+                "cache_read": _int(u.get("cacheReadInputTokens")),
+                "cache_write": _int(u.get("cacheCreationInputTokens")),
+            }
+    if models:
+        return {k: sum(m[k] for m in models.values()) for k in _KEYS}, models
+    raw_usage = data.get("usage")
+    u = cast(dict[str, Any], raw_usage) if isinstance(raw_usage, dict) else {}
+    return {
+        "input_tokens": _int(u.get("input_tokens")),
+        "output_tokens": _int(u.get("output_tokens")),
+        "cache_read": _int(u.get("cache_read_input_tokens")),
+        "cache_write": _int(u.get("cache_creation_input_tokens")),
+    }, {}
+
+
 def parse_result(stdout: str, stderr: str, returncode: int, model: str) -> JobResult:
     text = (stdout or "").strip()
     try:
-        data = cast(dict[str, Any], json.loads(text.splitlines()[-1] if text else "{}"))
+        parsed = json.loads(text.splitlines()[-1] if text else "{}")
     except ValueError:
-        data = {}
+        parsed = {}
+    data = cast(dict[str, Any], parsed) if isinstance(parsed, dict) else {}
     result = str(data.get("result") or "")
-    turns = int(data.get("num_turns") or 0)
-    cost = float(data.get("total_cost_usd") or 0.0)
+    turns = _int(data.get("num_turns"))
+    try:
+        cost = float(data.get("total_cost_usd") or 0.0)
+    except (TypeError, ValueError):
+        cost = 0.0
     units = 0
     usage = data.get("modelUsage")
     if isinstance(usage, dict) and usage:
@@ -91,12 +137,15 @@ def parse_result(stdout: str, stderr: str, returncode: int, model: str) -> JobRe
             units = max(units, turns * weight)
     else:
         units = turns * WEIGHTS.get(model, 15)
+    tot, models = parse_usage(data)
+
+    def make(status: str, summary: str) -> JobResult:
+        return JobResult(status, summary, turns, units, cost, model, models=models, **tot)
+
     blob = f"{result}\n{stderr}"
     if LIMIT_RE.search(blob) and (returncode != 0 or data.get("is_error")):
-        return JobResult("limited", (result or stderr).strip()[:300], turns, units, cost, model)
+        return make("limited", (result or stderr).strip()[:300])
     if returncode != 0 or data.get("is_error") or str(data.get("subtype", "success")) != "success":
         why = str(data.get("subtype") or "") or f"exit {returncode}"
-        return JobResult(
-            "failed", f"{why}: {(result or stderr).strip()[:300]}", turns, units, cost, model
-        )
-    return JobResult("ok", result.strip(), turns, units, cost, model)
+        return make("failed", f"{why}: {(result or stderr).strip()[:300]}")
+    return make("ok", result.strip())

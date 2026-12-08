@@ -46,6 +46,17 @@ CREATE TABLE IF NOT EXISTS sent_log (
 """
 
 
+RUNS_NEW_COLUMNS = {
+    "input_tokens": "INTEGER",
+    "output_tokens": "INTEGER",
+    "cache_read": "INTEGER",
+    "cache_write": "INTEGER",
+    "models": "TEXT",
+    "agent": "TEXT",
+    "task_type": "TEXT",
+}
+
+
 class DB:
     def __init__(self, path: Path | str) -> None:
         if str(path) != ":memory:":
@@ -54,6 +65,10 @@ class DB:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.executescript(SCHEMA)
+        have = {str(r["name"]) for r in self.conn.execute("PRAGMA table_info(runs)")}
+        for col, decl in RUNS_NEW_COLUMNS.items():  # additive + idempotent (tables exist on the VM)
+            if col not in have:
+                self.conn.execute(f"ALTER TABLE runs ADD COLUMN {col} {decl}")
 
     # ── kv ─────────────────────────────────────────────────────────────
     def get(self, key: str, default: str | None = None) -> str | None:

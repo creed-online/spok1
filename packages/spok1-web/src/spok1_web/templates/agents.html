@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_macros.html" import mast, agent_group, dot %}
+{% block main %}
+{{ mast("Agents", summary) }}
+<div class="tabsrow" role="tablist">{% for k, label, n in tabs %}<a class="tabl" role="tab" href="{{ q('/agents', tab=k, mode=mode) }}" aria-selected="{{ 'true' if k == tab else 'false' }}">{{ label }}<em>{{ n }}</em></a>{% endfor %}</div>
+<div class="chips"><a class="chip" data-mode="list" href="{{ q('/agents', tab=tab, mode='list') }}" aria-pressed="{{ 'true' if mode == 'list' else 'false' }}">List</a><a class="chip" data-mode="tree" href="{{ q('/agents', tab=tab, mode='tree') }}" aria-pressed="{{ 'true' if mode == 'tree' else 'false' }}">Tree</a></div>
+<div id="agents-body" hx-get="{{ self_url }}" hx-trigger="every 5s" hx-select="#agents-body" hx-swap="outerHTML">
+{% for g in groups %}<section class="panel" style="margin-bottom:16px"><h3><span>{{ dot(g.status_var) }}<a href="{{ g.root_url }}" style="text-decoration:none">{{ g.title }}</a></span><a href="{{ g.root_url }}">{{ g.project }} · {{ g.started_text }}</a></h3>{{ agent_group(g, show_tree=(mode == 'tree')) }}</section>
+{% else %}<section class="panel"><div class="blank"><p>{{ empty }}</p></div></section>
+{% endfor %}
+</div>
+{% endblock %}

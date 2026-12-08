@@ -1,0 +1,20 @@
+{% macro dot(var) %}<span class="dot" style="background:var({{ var }})"></span>{% endmacro %}
+
+{% macro mast(title, sub="", back=None, right=None) %}
+<header class="mast"><div>{% if back %}<a class="back" href="{{ back[0] }}">← {{ back[1] }}</a>{% endif %}<h1>{{ title }}</h1><p>{{ sub }}</p></div><div class="acts">{% if right %}{{ right }}{% else %}<a class="ask" href="/ask"><span>Ask spok1 — a task, or a page</span><kbd>⌘K</kbd></a>{% endif %}</div></header>
+{% endmacro %}
+
+{% macro tree_rows(nodes, d) %}{% for n in nodes %}{% set a = n.agent %}
+<li style="--d:{{ d }}"><a class="ar" href="{{ a.url }}"><b>{{ dot(a.status_var) }}{{ a.title }}</b><small>{{ a.model }} · {{ a.turns }} turns · {{ a.time_text }}</small><span class="st {{ a.status_class }}">{{ a.status_label }}</span></a>{% if n.children %}<button class="tog" type="button" data-tog style="--d:{{ d }}">Hide {{ n.children|length }} sub-agent{{ '' if n.children|length == 1 else 's' }}</button><ul>{{ tree_rows(n.children, d + 1) }}</ul>{% endif %}</li>
+{% endfor %}{% endmacro %}
+
+{# One group of agents: pixel tree (laptop, optional), phone list, laptop table. #}
+{% macro agent_group(g, show_tree=False) %}
+{% if show_tree %}<div class="stage hide-s" data-tree='{{ g.layout|tojson }}' style="aspect-ratio:{{ '16/7' if g.count > 1 else '16/4' }}"></div>{% endif %}
+<ul class="alist show-s">{{ tree_rows(g.forest, 0) }}</ul>
+<table class="t hide-s"><thead><tr><th>Agent</th><th>Model</th><th>Status</th><th class="r">Turns</th><th class="r">Tokens</th><th class="r">Time</th></tr></thead><tbody>
+{% for a, d in g.rows %}<tr data-go="{{ a.url }}"><td style="padding-left:{{ d * 16 }}px">{{ dot(a.status_var) }}<a href="{{ a.url }}" style="text-decoration:none">{{ a.title }}</a></td><td>{{ a.model }}</td><td>{{ a.status_label }}</td><td class="r">{{ a.turns }}</td><td class="r">{{ a.tokens_text }}</td><td class="r">{{ a.time_text }}</td></tr>
+{% endfor %}</tbody></table>
+{% endmacro %}
+
+{% macro log_lines(events) %}{% for e in events %}<p class="{{ e.cls }}" data-seq="{{ e.seq }}"><span>{{ e.time }}</span><span>{{ e.text }}</span></p>{% endfor %}{% endmacro %}

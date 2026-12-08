@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
+<meta name="htmx-config" content='{"allowEval":false,"includeIndicatorStyles":false}'>
+<meta name="csrf-token" content="{{ csrf_token }}">
+<title>{{ title }} · spok1 HQ</title>
+<link rel="stylesheet" href="/static/hq.css">
+<script src="/static/theme.js"></script>
+</head>
+<body data-view="{{ view }}">
+{% macro ic(name) -%}
+{%- if name == "home" -%}<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 10 10 4l7 6v7H3z"/></svg>
+{%- elif name == "agents" -%}<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7.5" y="2.5" width="5" height="5"/><rect x="2.5" y="12.5" width="5" height="5"/><rect x="12.5" y="12.5" width="5" height="5"/><path d="M10 7.5v2.5M5 12.5V10h10v2.5"/></svg>
+{%- elif name == "inbox" -%}<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 11.5 5 3.5h10l2.5 8v5h-15z M2.5 11.5h4.5l1 2h4l1-2h4.5"/></svg>
+{%- else -%}<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4.5 2.5h8l3 3v12h-11z M7 9h6M7 12h6M7 15h4"/></svg>
+{%- endif -%}
+{%- endmacro %}
+<div class="app">
+ <nav class="rail" aria-label="Main">
+  <a class="brand" href="/">spok<em>1</em> HQ</a>
+  <a class="proj" href="/projects">{{ project.name }} <span>switch</span></a>
+  <a href="{{ q('/') }}"{% if active == 'home' %} aria-current="page"{% endif %}>Home</a>
+  <a href="{{ q('/agents') }}"{% if active == 'agents' %} aria-current="page"{% endif %}>Agents</a>
+  <a href="/inbox"{% if active == 'inbox' %} aria-current="page"{% endif %}>Inbox{% if alerts %} <b class="nb">{{ alerts }}</b>{% endif %}</a>
+  <a href="/reports"{% if active == 'reports' %} aria-current="page"{% endif %}>Reports</a>
+  <span class="sep"></span>
+  <a href="/jobs"{% if active == 'jobs' %} aria-current="page"{% endif %}>Jobs</a>
+  <a href="/brain"{% if active == 'brain' %} aria-current="page"{% endif %}>Brain</a>
+  <a href="/settings"{% if active == 'settings' %} aria-current="page"{% endif %}>Settings</a>
+ </nav>
+ <header class="top"><a class="brand" href="/">spok<em>1</em> HQ</a><a class="tproj" href="/projects" aria-label="Switch project"><span class="dot" style="background:var({{ '--ult' if project.running else '--idle' }})"></span><span>{{ project.name }}</span> ▾</a><a class="tmore" href="/more"{% if active == 'more' %} aria-current="page"{% endif %} aria-label="More: jobs, brain, settings"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></a></header>
+ <main id="view">
+{% block main %}{% endblock %}
+  <footer class="foot">
+   <div class="rv" aria-label="Theme"><span>Theme ·</span><span class="g" id="pals" role="group" aria-label="Theme"></span></div>
+   <p>Read-only view. Follows your device until you pick a theme.</p>
+  </footer>
+ </main>
+</div>
+<nav class="tabs" aria-label="Main">
+ <a href="{{ q('/') }}"{% if active == 'home' %} aria-current="page"{% endif %}>{{ ic('home') }}Home</a>
+ <a href="{{ q('/agents') }}"{% if active == 'agents' %} aria-current="page"{% endif %}>{{ ic('agents') }}Agents</a>
+ <a class="tabask" href="/ask" aria-label="Ask spok1"><span>+</span>Ask</a>
+ <a href="/inbox"{% if active == 'inbox' %} aria-current="page"{% endif %}>{{ ic('inbox') }}Inbox{% if alerts %}<b class="nb"></b>{% endif %}</a>
+ <a href="/reports"{% if active == 'reports' %} aria-current="page"{% endif %}>{{ ic('reports') }}Reports</a>
+</nav>
+<script src="/static/vendor/htmx.min.js" defer></script>
+<script src="/static/tree.js" defer></script>
+<script src="/static/log.js" defer></script>
+</body>
+</html>

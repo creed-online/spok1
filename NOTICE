@@ -11,3 +11,9 @@ adapted, its copyright notice and MIT license text are added below.
 
 - Clerk (mekenthompson/clerk), MIT License
 - Praktor (mtzanidakis/praktor), MIT License
+
+Vendored in spok1-web (packages/spok1-web/src/spok1_web/static/)
+-----------------------------------------------------------------
+- htmx 2.0.4, Zero-Clause BSD License (vendor/htmx.min.js, vendor/htmx-LICENSE.txt)
+- Instrument Serif, Inter and IBM Plex Mono (Latin subsets as woff2 via Fontsource),
+  SIL Open Font License 1.1 (licence texts in fonts/LICENSE-*.txt)

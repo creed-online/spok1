@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% from "_macros.html" import mast %}
+{% block main %}
+{{ mast("More", "") }}
+<section class="panel toc" style="margin-top:18px">{% for href, name, hint in items %}<a href="{{ href }}"><span></span><span><b>{{ name }}</b><small>{{ hint }}</small></span><span>→</span></a>{% endfor %}</section>
+{% endblock %}

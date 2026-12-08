@@ -71,6 +71,9 @@ class FakeStore:
     ) -> list[Event]:
         return [e for e in self._events.get(agent_id, []) if e.seq > after][:limit]
 
+    def tail(self, session_id: str, agent_id: str, n: int = 200) -> list[Event]:
+        return self._events.get(agent_id, [])[-n:]
+
     def running(self) -> list[Agent]:
         return [a for a in self.agents if a.status == "running"]
 

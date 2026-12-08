@@ -70,7 +70,7 @@ table.t{width:100%;border-collapse:collapse;font-size:14.5px}
 .t tr[data-go]{cursor:pointer}.t tbody tr[data-go]:hover td{background:color-mix(in srgb,var(--ult) 10%,transparent)}
 .lines{font:13.5px/1.7 "IBM Plex Mono",monospace;min-height:160px}
 .lines p{margin:0;display:grid;grid-template-columns:5ch minmax(0,1fr);gap:10px}
-.lines p>span:first-child{color:var(--mute)}
+.lines p>span:first-child{color:var(--mute);white-space:nowrap}
 .lines p.you>span:last-child{font-weight:500}
 .btn{font:600 14px Inter,sans-serif;min-height:44px;padding:0 16px;cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:var(--card);text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .btn.ghost{background:transparent;color:var(--ink)}
@@ -276,9 +276,9 @@ dialog li small{font:12.5px "IBM Plex Mono",monospace;color:var(--mute)}
  .mast{padding-bottom:12px;gap:10px}.mast h1{font-size:clamp(30px,9vw,40px)}
  .acts .btn{flex:1}
  .back{display:inline-flex;align-items:center;min-height:44px;margin:0}
- h3>a{display:inline-flex;align-items:center;min-height:44px;padding:0 2px}
+ h3>a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 2px}
  [data-view=agents] .panel>h3,[data-view=task] .panel>h3{flex-direction:column;align-items:flex-start;gap:0}
- [data-view=agents] .panel>h3>a{min-height:32px;font:12.5px "IBM Plex Mono",monospace}
+ [data-view=agents] .panel>h3>a{min-height:44px;font:12.5px "IBM Plex Mono",monospace}
  [data-view=agents] .chips>span{display:none}[data-view=agents] .chips .btn{flex:1}
  .cap a{display:inline-block;padding:10px 0}
  /* tab rows scroll sideways instead of wrapping */
@@ -336,7 +336,7 @@ dialog li small{font:12.5px "IBM Plex Mono",monospace;color:var(--mute)}
  .jump[hidden]{display:none}
  /* reports and lists */
  .toc a{gap:2px;padding:14px 0}
- .lines p{grid-template-columns:4.6ch minmax(0,1fr);gap:8px}
+ .lines p{grid-template-columns:5.4ch minmax(0,1fr);gap:8px}
  /* brain: a full-bleed map with a sheet over it, like a maps app */
  [data-view=brain] main{padding-bottom:0}
  [data-view=brain] .mast{grid-template-columns:minmax(0,1fr) auto;align-items:center;border-bottom-width:1px;padding-bottom:8px}

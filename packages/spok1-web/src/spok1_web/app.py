@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import importlib
 import sys
+import threading
 from pathlib import Path
-from typing import cast
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -16,6 +15,7 @@ from spok1_web.config import Settings, load_settings
 from spok1_web.db_reader import DbReader
 from spok1_web.models import StoreLike
 from spok1_web.pages import AppState, make_env, register
+from spok1_web.transcripts import Store
 
 STATIC = Path(__file__).parent / "static"
 
@@ -33,12 +33,7 @@ def create_app(settings: Settings, store: StoreLike, db_reader: DbReader) -> Fas
 
 
 def build_store(settings: Settings) -> StoreLike:
-    """The real transcript store lives in `spok1_web.transcripts` (built separately)."""
-    try:
-        mod = importlib.import_module("spok1_web.transcripts")
-    except ImportError as exc:  # pragma: no cover - until the store module lands
-        raise SystemExit(f"spok1-web: the transcript store is missing ({exc})") from exc
-    return cast(StoreLike, mod.TranscriptStore(list(settings.roots)))
+    return Store(list(settings.roots))
 
 
 def main() -> None:  # pragma: no cover - thin launcher
@@ -48,5 +43,7 @@ def main() -> None:  # pragma: no cover - thin launcher
     if not settings.owner and not settings.dev:
         print("spok1-web: set SPOK1_WEB_OWNER (the Tailscale login allowed in).", file=sys.stderr)
         raise SystemExit(2)
-    app = create_app(settings, build_store(settings), DbReader(settings.db))
+    store = build_store(settings)
+    threading.Thread(target=lambda: store.running(), daemon=True).start()  # warm the cache
+    app = create_app(settings, store, DbReader(settings.db))
     uvicorn.run(app, host=settings.host, port=settings.port, workers=1, log_level="info")

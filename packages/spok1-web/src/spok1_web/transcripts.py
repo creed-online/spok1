@@ -18,12 +18,10 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 from spok1_guard.audit import redact as _guard_redact
-
-Status = Literal["running", "waiting", "done", "failed"]
-EventKind = Literal["text", "tool", "result", "user", "error"]
+from spok1_web.models import Agent, Event, EventKind, Status
 
 MAX_EVENT_CHARS = 2000
 _SEQ_STRIDE = 100  # seq = line_no * stride + block index, so several blocks per line stay unique
@@ -53,31 +51,6 @@ def redact(text: str) -> str:
 
 def _clean(text: str, limit: int = MAX_EVENT_CHARS) -> str:
     return redact(text[:_PRE_REDACT_CAP])[:limit]
-
-
-@dataclass(frozen=True)
-class Agent:
-    id: str
-    session_id: str
-    parent_id: str | None
-    kind: str
-    title: str
-    model: str
-    status: Status
-    started: float
-    updated: float
-    turns: int
-    tokens: int
-    project_dir: str
-    depth: int
-
-
-@dataclass(frozen=True)
-class Event:
-    seq: int
-    ts: float
-    kind: EventKind
-    text: str
 
 
 # ── parsing helpers ─────────────────────────────────────────────────────────
@@ -207,6 +180,19 @@ def _iter_lines(path: Path, offset: int = 0) -> Iterator[tuple[int, bytes]]:
         return
 
 
+def _count_newlines(fh: Any, begin: int, upto: int) -> int:
+    """Number of newlines in bytes [begin, upto) of an open binary file."""
+    fh.seek(begin)
+    left, total = upto - begin, 0
+    while left > 0:
+        buf = fh.read(min(left, 1 << 22))
+        if not buf:
+            break
+        total += buf.count(b"\n")
+        left -= len(buf)
+    return total
+
+
 @dataclass
 class _Summary:
     size: int = -1
@@ -325,6 +311,7 @@ def _events_for(obj: dict[str, Any], line_no: int, fallback_ts: float) -> list[E
 
 # ── store ───────────────────────────────────────────────────────────────────
 
+_INDEX_EVERY = 1024
 _WAITING_HORIZON = 24 * 3600.0  # running(): ignore sessions untouched for longer than this
 
 
@@ -340,6 +327,8 @@ class Store:
         self._window = active_window
         self._now = now
         self._cache: dict[str, _Summary] = {}
+        self._counts: dict[str, tuple[int, int]] = {}  # path -> (offset, newlines before it)
+        self._index: dict[str, list[int]] = {}  # path -> byte offset of every 1024th line
         self._lock = threading.RLock()
 
     # -- discovery
@@ -583,9 +572,7 @@ class Store:
             return []
         first_line = max(after, 0) // _SEQ_STRIDE  # lines before this can't hold seq > after
         out: list[Event] = []
-        for line_no, (_, raw) in enumerate(_iter_lines(path)):
-            if line_no < first_line:
-                continue
+        for line_no, raw in self._scan(path, first_line):
             obj = _loads(raw)
             if obj is None:
                 continue
@@ -595,6 +582,72 @@ class Store:
                     if len(out) >= limit:
                         return out
         return out
+
+    def _scan(self, path: Path, first_line: int) -> Iterator[tuple[int, bytes]]:
+        """Yield (line number, raw line) from about `first_line` on, seeking via a sparse index."""
+        key = str(path)
+        try:
+            size = path.stat().st_size
+        except OSError:
+            return
+        with self._lock:
+            idx = self._index.setdefault(key, [0])
+            if idx[-1] > size:  # truncated or rewritten
+                idx[:] = [0]
+            k = min(first_line // _INDEX_EVERY, len(idx) - 1)
+            line_no, offset = k * _INDEX_EVERY, idx[k]
+        for pos, raw in _iter_lines(path, offset):
+            yield line_no, raw
+            line_no += 1
+            if line_no % _INDEX_EVERY == 0:
+                with self._lock:
+                    if line_no // _INDEX_EVERY == len(idx):
+                        idx.append(pos)
+
+    def _newlines_before(self, key: str, fh: Any, start: int) -> int:
+        """Newlines in [0, start), counted incrementally (the cache only moves forward)."""
+        with self._lock:
+            pos, total = self._counts.get(key, (0, 0))
+            if pos > start:
+                pos, total = 0, 0
+            total += _count_newlines(fh, pos, start)
+            self._counts[key] = (start, total)
+            return total
+
+    def tail(self, session_id: str, agent_id: str, n: int = 200) -> list[Event]:
+        """The last `n` events (oldest first), read from the end of the file."""
+        path = self._agent_path(session_id, agent_id)
+        if path is None or n <= 0:
+            return []
+        try:
+            fallback = path.stat().st_mtime
+            size = path.stat().st_size
+        except OSError:
+            return []
+        key = str(path)
+        window = 4 << 20
+        while True:
+            start = max(0, size - window)
+            try:
+                with path.open("rb") as fh:
+                    fh.seek(start)
+                    chunk = fh.read(size - start)
+                    before = self._newlines_before(key, fh, start) if start else 0
+            except OSError:
+                return []
+            end = chunk.rfind(b"\n") + 1  # drop a partial last line
+            lines = chunk[:end].split(b"\n")[:-1]
+            skip = 1 if start else 0  # a window starting mid-file begins with a cut-off line
+            events: list[Event] = []
+            for i in range(len(lines) - 1, skip - 1, -1):  # newest first, stop once enough
+                obj = _loads(lines[i])
+                if obj is not None:
+                    events[:0] = _events_for(obj, before + i, fallback)
+                if len(events) >= n:
+                    return events[-n:]
+            if start == 0:
+                return events
+            window *= 4
 
     def running(self) -> list[Agent]:
         horizon = self._now() - _WAITING_HORIZON

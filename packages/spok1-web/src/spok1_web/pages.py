@@ -155,7 +155,7 @@ def register(app: FastAPI, st: AppState) -> None:
         if focus is None:
             mine = [a for a in sessions if a.project_dir == cur]
             focus = mine[0] if mine else None
-        events = st.store.events(focus.session_id, focus.id, -1, 500) if focus else []
+        events = st.store.tail(focus.session_id, focus.id, 12) if focus else []
         cap = st.settings.units_cap
         ctx.update(
             active="home",
@@ -233,7 +233,7 @@ def register(app: FastAPI, st: AppState) -> None:
         ctx["project"] = Project(cur, project_name(cur), 0, 0)
         ctx["current"] = cur
         tab = tab if tab in ("transcript", "tools") else "transcript"
-        events = st.store.events(session_id, agent_id, -1, 500)
+        events = st.store.tail(session_id, agent_id, 300)
         family = st.store.tree(session_id)
         av = view(a, now)
         parent = next((view(x, now) for x in family if x.id == a.parent_id), None)

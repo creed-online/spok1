@@ -1,94 +1,32 @@
 from __future__ import annotations
 
-import json
 import os
-from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 from spok1_web.transcripts import Store, redact
 
-T0 = 1_800_000_000.0
-SID = "sess-1"
-FAKE_ANT = "sk-ant-api03-ABCDEF1234567890abcdef"
-FAKE_GH = "ghp_ABCDEFGHIJKLMNOP1234567890"
-FAKE_PAT = "github_pat_11ABCDEFG0123456789_abcdefghij"
-FAKE_HOOK = "https://discord.com/api/webhooks/123456/AbCdEfToken"
-FAKE_OAUTH = "CLAUDE_CODE_OAUTH_TOKEN=oat01-zzzzzzzzzzzz"
-FAKE_BEARER = "Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig"
-FAKE_KEY = "-----BEGIN RSA PRIVATE KEY-----\nMIIEfake\nlines\n-----END RSA PRIVATE KEY-----"
-SECRETS = [
-    "ABCDEF1234567890abcdef",
-    "ABCDEFGHIJKLMNOP1234567890",
-    "11ABCDEFG0123456789",
-    "AbCdEfToken",
-    "oat01-zzzz",
-    "eyJhbGciOiJIUzI1NiJ9",
-    "MIIEfake",
-]
-
-
-def iso(offset: float) -> str:
-    return datetime.fromtimestamp(T0 + offset, UTC).isoformat().replace("+00:00", "Z")
-
-
-def line(kind: str, offset: float, message: dict[str, Any] | None = None, **extra: Any) -> str:
-    obj: dict[str, Any] = {
-        "type": kind,
-        "timestamp": iso(offset),
-        "sessionId": SID,
-        "cwd": "/w/proj",
-    }
-    if message is not None:
-        obj["message"] = message
-    obj.update(extra)
-    return json.dumps(obj)
-
-
-def user(offset: float, text: str) -> str:
-    return line("user", offset, {"role": "user", "content": text})
-
-
-def asst(offset: float, blocks: list[dict[str, Any]], mid: str = "", tokens: int = 10) -> str:
-    msg: dict[str, Any] = {
-        "role": "assistant",
-        "model": "claude-sonnet-5-5",
-        "content": blocks,
-        "usage": {"input_tokens": tokens, "output_tokens": 1, "cache_read_input_tokens": 2},
-    }
-    if mid:
-        msg["id"] = mid
-    return line("assistant", offset, msg)
-
-
-def launch(tid: str, desc: str) -> dict[str, Any]:
-    return {"type": "tool_use", "id": tid, "name": "Agent", "input": {"description": desc}}
-
-
-def result(offset: float, tid: str, text: str, is_error: bool = False) -> str:
-    block = {"type": "tool_result", "tool_use_id": tid, "content": text, "is_error": is_error}
-    return line("user", offset, {"role": "user", "content": [block]})
-
-
-def write(path: Path, lines: list[str], mtime: float | None = None, tail: str = "\n") -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + tail, encoding="utf-8")
-    if mtime is not None:
-        os.utime(path, (mtime, mtime))
-
-
-def meta(path: Path, **kw: Any) -> None:
-    path.with_suffix(".meta.json").write_text(json.dumps(kw), encoding="utf-8")
-
-
-class Clock:
-    def __init__(self, t: float) -> None:
-        self.t = t
-
-    def __call__(self) -> float:
-        return self.t
+from .builders import (
+    FAKE_ANT,
+    FAKE_BEARER,
+    FAKE_GH,
+    FAKE_HOOK,
+    FAKE_KEY,
+    FAKE_OAUTH,
+    FAKE_PAT,
+    SECRETS,
+    SID,
+    T0,
+    Clock,
+    asst,
+    launch,
+    line,
+    meta,
+    result,
+    user,
+    write,
+)
 
 
 @pytest.fixture
@@ -357,3 +295,23 @@ def test_junk_robustness(tmp_path: Path) -> None:
     assert [e.text for e in store.events(SID, SID)][-1] == "ok"
     assert store.events(SID, "aX") == []
     assert store.running() is not None
+
+
+def test_tail_matches_events_and_seeks(tmp_path: Path) -> None:
+    root = tmp_path / "r"
+    path = root / "p" / f"{SID}.jsonl"
+    pad = "x" * 600
+    write(
+        path,
+        [asst(i, [{"type": "text", "text": f"m{i} {pad}"}], f"id{i}") for i in range(4000)],
+        tail="\n{partial",
+    )
+    s = Store([root], now=Clock(T0))
+    full = s.events(SID, SID, -1, 10_000)
+    assert len(full) == 4000
+    assert s.tail(SID, SID, 5) == full[-5:]
+    assert s.tail(SID, SID, 10_000) == full
+    assert s.tail(SID, "nope", 5) == []
+    after = full[2500].seq  # forces the sparse line index path
+    assert s.events(SID, SID, after, 10_000) == full[2501:]
+    assert s.events(SID, SID, after, 10_000) == full[2501:]  # second call seeks via the index

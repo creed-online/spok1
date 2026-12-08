@@ -22,6 +22,7 @@ This tracks building spok1, phase by phase. The spec is [prd.md](prd.md), the di
 | 7 | Project OS core | VM | `[ ]` |
 | 8 | Pilot project (perfume brand) | VM | `[ ]` |
 | 9 | Day-to-day operations | VM + laptop | `[ ]` |
+| HQ | spok1 HQ web app ([prdHQ.md](prdHQ.md)) | VM | H0 design `[x]` · H1–H4 `[ ]` (paused) |
 
 ## Decisions log
 
@@ -39,6 +40,7 @@ This tracks building spok1, phase by phase. The spec is [prd.md](prd.md), the di
 | 2026-11-26 | Phase 3 VM: **Standard_B2pts_v2** (2 ARM vCPU, 1 GB, free tier) in centralindia, ≈ $6.65/month. B2s isn't available on the student subscription. One agent at a time on the VM; parallel work on the laptop. No Docker on the VM. |
 | 2026-11-26 | Docker stays: rootless Docker Engine on the VM for project workloads only (test DBs, project services, builds). The core runtime stays on systemd + uv, agents never get the Docker socket, and every `docker` command goes through the guard. |
 | 2026-12-08 | **spok1 HQ** replaces Discord as the only surface: plan in [prdHQ.md](prdHQ.md). Discord code and connections are kept, switched off by config. HQ: htmx + JS islands, data in learning.db, follow-ups to finished agents answer only, laptop sessions later (H5). New dependencies allowed when a requirement needs them, named in the PR. |
+| 2026-12-08 | HQ design final (H0 done): prototype committed as [design/hq-app.html](design/hq-app.html), phone-first, laptop layout as planned. Smaller design improvements happen during the build. |
 
 ---
 

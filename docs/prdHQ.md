@@ -1,10 +1,10 @@
 # PRD: spok1 HQ, the web app that replaces Discord
 
-> **Status:** v1, 2026-12-08. All decisions in §14 are made. The build starts with H0 when the pause on spok1 development is lifted.
+> **Status:** v1, 2026-12-08. All decisions in §14 are made, and the design is final (H0 done, 2026-12-08). Smaller design improvements happen during the build. The build starts with H1 when the pause on spok1 development is lifted.
 > **Context:** spok1 development is paused (2026-12-05) until it becomes something used every day. HQ is the proposal for that. Nothing here gets built until the owner lifts the pause.
 > **Decided 2026-12-08:** Discord is dropped completely as a surface. HQ is the only place the owner reads, talks, approves and gets alerted. The Discord code and connections are **kept, switched off, not deleted**, so they can be turned back on by config if a need comes up. New dependencies are fine when a requirement needs them; each one is named in the PR that adds it.
 > **Parent spec:** [prd.md](prd.md). HQ replaces the Discord surface of §1 and fulfils Mission Control (§9.5). The build tracker is [todo.md](todo.md).
-> **Design reference:** the clickable prototype `hq-app.html` (all pages, six palettes, the brain map). It lives in the gitignored `.claude/design/` folder for now; task H0.4 moves it into the repo.
+> **Design reference:** the clickable prototype [design/hq-app.html](design/hq-app.html): every page, six palettes, the brain map, laptop and phone layouts. Open it in a browser; on a phone-sized window you get the phone layout.
 
 ## 1. Problem
 
@@ -200,7 +200,7 @@ The existing `runs`, `jobs`, `alerts` and `events` tables stay as they are. Ever
 - **Shows:** rules, habits, facts and skills, grouped into areas, with how sure spok1 is and where each applies (one project or everywhere), plus nightly quality checks.
 - **Teach:** the owner types a sentence. spok1 restates it as a rule with a scope, and the owner confirms. It is then written the way live sessions are allowed to write: a dated line appended to `feedback.md` and an entry added to Mem0. The nightly job folds it into `beliefs.yaml`. HQ never edits `beliefs.yaml` or `profile.md` directly.
 - **Remove:** the owner confirms. A tombstone entry is appended (a new file in `inbox/`) and the Mem0 memory is marked removed. The nightly job applies it. Removed items can be restored for 7 days.
-- **Brain map:** the tabletop map from the prototype (areas as tiles, a guided camera at three zoom levels, a synced list). The owner rated it "not bad, needs a lot of improvement" (2026-12-08). §15 lists the improvement backlog, and H0 finishes the design before H4 builds it.
+- **Brain map:** the tabletop map from the prototype (areas as tiles, a guided camera at three zoom levels, a synced list). The owner rated it "not bad, needs a lot of improvement" (2026-12-08). It was signed off on 2026-12-08; §15 lists improvements to make while building it in H4.
 
 ## 11. Projects
 
@@ -236,11 +236,11 @@ SSE uses FastAPI's built-in `StreamingResponse`, so there's no extra package.
 Each phase ends at a ✅ checkpoint, like the main tracker. Every phase ships with tests, which must pass before it counts as done.
 
 ### H0: Design freeze (no running code)
-- [ ] H0.1 Finish the brain map backlog (§15) in the prototype and get the owner's sign-off.
-- [ ] H0.2 Review every page on a real phone in two palettes against §6.1; fix what's clumsy. The phone layout is signed off before the desktop one.
+- [x] H0.1 Brain map signed off (2026-12-08). The rest of §15 is improved during the build.
+- [x] H0.2 Phone layout designed and signed off (2026-12-08), tested in iPhone emulation in light and dark. A real-phone pass happens at the H1 checkpoint.
 - [x] H0.3 Answer the open decisions in §14 (2026-12-08).
-- [ ] H0.4 Move the approved prototype into `docs/design/hq-app.html` as the visual reference.
-- ✅ The owner approves the design and this PRD.
+- [x] H0.4 The approved prototype is in [docs/design/hq-app.html](design/hq-app.html) (2026-12-08).
+- ✅ The owner approved the design and this PRD (2026-12-08): "let's finalise this, and other things we will improve on the go".
 
 ### H1: See everything (the daily feature)
 - [ ] Runner: stream-json logs per run, plus the `sessions` table filled with parent and child links.
@@ -292,7 +292,7 @@ Each phase ends at a ✅ checkpoint, like the main tracker. Every phase ships wi
 
 ## 15. Brain map: improvement backlog (feeds H0.1)
 
-The current tabletop map works but needs a lot of improvement (owner, 2026-12-08). Known issues to resolve in the prototype first:
+The map is signed off (owner, 2026-12-08). These improvements are made during the build, not before it:
 
 - ~~**Area labels collide** on narrow screens.~~ Fixed for phones in the prototype (2026-12-08): labels push apart, and other areas' labels hide inside an area. Still to do: dock labels to the screen edge when an area is half off-screen.
 - **Fact (triangle) blocks** read as grey boxes from above. Kinds need clearer silhouettes and a top-down glyph on each block.

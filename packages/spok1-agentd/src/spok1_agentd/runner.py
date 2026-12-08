@@ -34,6 +34,7 @@ class JobResult:
     cache_read: int = 0
     cache_write: int = 0
     models: dict[str, dict[str, int]] = field(default_factory=dict[str, dict[str, int]])
+    session_id: str = ""  # Claude's session id: links the run to its transcript (HQ)
 
 
 def command(agent: str | None, model: str, max_turns: int, cwd: str) -> list[str]:
@@ -140,7 +141,17 @@ def parse_result(stdout: str, stderr: str, returncode: int, model: str) -> JobRe
     tot, models = parse_usage(data)
 
     def make(status: str, summary: str) -> JobResult:
-        return JobResult(status, summary, turns, units, cost, model, models=models, **tot)
+        return JobResult(
+            status,
+            summary,
+            turns,
+            units,
+            cost,
+            model,
+            models=models,
+            session_id=str(data.get("session_id") or ""),
+            **tot,
+        )
 
     blob = f"{result}\n{stderr}"
     if LIMIT_RE.search(blob) and (returncode != 0 or data.get("is_error")):

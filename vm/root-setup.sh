@@ -13,6 +13,8 @@
 #   2. installs the guard as root: /opt/spok1/{python,guard}, /etc/spok1/guardrails.toml,
 #      /etc/claude-code/managed-settings.json with the VM profile
 #   3. installs claude-manager.service (the always-on manager, as user spok1)
+#   4. HQ: read-only ACL on the transcripts for spok1d, /etc/spok1/web.env, spok1-web.service,
+#      and `tailscale serve` (HTTPS 443 -> 127.0.0.1:8090, tailnet only; never funnel)
 set -euo pipefail
 
 REPO="${SPOK1_REPO:-https://github.com/creed-online/spok1.git}"
@@ -131,5 +133,52 @@ install -m 0644 $SRC/vm/systemd/claude-manager.service /etc/systemd/system/claud
 systemctl daemon-reload
 systemctl enable claude-manager.service agentd.service >/dev/null
 echo "✓ enabled claude-manager + agentd (agentd starts working once /etc/spok1/agentd.env is filled in)"
+
+echo "== 6. HQ web app (spok1-web)"
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q acl >/dev/null
+# spok1d reads agent transcripts and nothing else of spok1's: traverse only (--x, no listing) on
+# the two parent dirs, read-only on projects/ (+ a default ACL so new sessions are readable too).
+# Nothing is granted on any other file under /home/spok1, the login credentials included.
+install -d -m 0700 -o spok1 -g spok1 /home/spok1/.claude/projects
+setfacl -m u:spok1d:--x /home/spok1 /home/spok1/.claude
+setfacl -R -m u:spok1d:rX /home/spok1/.claude/projects
+setfacl -R -d -m u:spok1d:rX /home/spok1/.claude/projects
+echo "✓ spok1d can read /home/spok1/.claude/projects (read-only ACL)"
+if [ ! -f /etc/spok1/web.env ]; then
+  cat > /etc/spok1/web.env <<'ENV'
+# spok1 HQ (spok1-web) settings. No secrets here. Edit with: sudo nano /etc/spok1/web.env
+# Your Tailscale login (e.g. you@example.com): only this identity may open HQ. Fill in by hand.
+SPOK1_WEB_OWNER=
+#SPOK1_WEB_ROOTS=/home/spok1/.claude/projects
+#SPOK1_WEB_DB=/var/lib/spok1d/learning.db
+#SPOK1_WEB_PORT=8090
+ENV
+  chown root:spok1d /etc/spok1/web.env && chmod 0640 /etc/spok1/web.env
+  echo "✓ created /etc/spok1/web.env (set SPOK1_WEB_OWNER, then: sudo systemctl restart spok1-web)"
+else
+  echo "✓ /etc/spok1/web.env exists (left as is)"
+fi
+install -m 0644 $SRC/vm/systemd/spok1-web.service /etc/systemd/system/spok1-web.service
+systemctl daemon-reload
+if [ -x $BASE/venv/bin/spok1-web ]; then
+  systemctl enable spok1-web.service >/dev/null
+  systemctl restart spok1-web.service
+  echo "✓ spok1-web.service enabled and (re)started"
+else
+  echo "· skip: $BASE/venv/bin/spok1-web is not installed yet; unit installed, not enabled"
+fi
+if command -v tailscale >/dev/null 2>&1 && tailscale status >/dev/null 2>&1; then
+  if tailscale serve status 2>/dev/null | grep -q '127.0.0.1:8090'; then
+    echo "✓ tailscale serve already publishes HTTPS 443 -> 127.0.0.1:8090"
+  elif tailscale serve --bg --https=443 http://127.0.0.1:8090 >/dev/null 2>&1; then
+    echo "✓ tailscale serve: HTTPS 443 -> 127.0.0.1:8090 (tailnet only)"
+  else
+    echo "· tailscale serve was rejected (old CLI, or HTTPS certificates are off); see: tailscale serve --help"
+  fi
+  echo "· OWNER: enable HTTPS certificates once in the Tailscale admin console (DNS > HTTPS Certificates)"
+else
+  echo "· skip tailscale serve: tailscale is not installed or not logged in"
+fi
+
 echo
 echo "Done. Next, as spok1: ssh spok1@spok1-vm, then: bash ~/spok1/vm/bootstrap.sh"

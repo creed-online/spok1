@@ -176,6 +176,7 @@ This tracks building spok1, phase by phase. The spec is [prd.md](prd.md), the di
 - [x] Check the docs: Channels is a research preview; the Discord plugin needs Bun and a claude.ai `/login`, relays permission prompts as DM buttons, answers DMs only until channels are opted in; `setup-token` can't do channels or claude.ai connectors; Claude Code lists 4 GB+ RAM
 - [x] Memory test on the 1 GB VM: manager ~230–270 MB, ~480–510 MB available, a parallel `claude -p` job ran fine with swap → option A works
 - [x] `vm/root-setup.sh` (azureuser, sudo): runs from a root-owned repo copy, installs the guard with the **VM profile**, MTU fix, manager service
+- [x] HQ (H1): `vm/root-setup.sh` also gives `spok1d` a read-only ACL on the agent transcripts, creates `/etc/spok1/web.env`, installs `spok1-web.service` and runs `tailscale serve` (HTTPS 443 → 127.0.0.1:8090, tailnet only). You: set `SPOK1_WEB_OWNER`, enable HTTPS certificates in the Tailscale admin console
 - [x] `vm/bootstrap.sh` (spok1): Claude Code, Bun (no-unzip fallback), gh with a fine-grained token (`spok1-brain` + `spok1-sandbox` only), brain clone, `spok1 install`, `~/work`
 - [x] `vm/manager-start.sh` + `claude-manager.service`: tmux, `Restart=always`, `OOMScoreAdjust`, `MCP_TIMEOUT=120s`, manager on **Sonnet**
 - [x] Guard VM profile: Claude Code's own rules allow tools; the guard is the approval layer (T2 → Discord Allow/Deny buttons); auto mode disabled; 1 sub-agent at a time

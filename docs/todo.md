@@ -22,7 +22,7 @@ This tracks building spok1, phase by phase. The spec is [prd.md](prd.md), the di
 | 7 | Project OS core | VM | `[ ]` |
 | 8 | Pilot project (perfume brand) | VM | `[ ]` |
 | 9 | Day-to-day operations | VM + laptop | `[ ]` |
-| HQ | spok1 HQ web app ([prdHQ.md](prdHQ.md)) | VM | H0 design `[x]` · H1–H4 `[ ]` (paused) |
+| HQ | spok1 HQ web app ([prdHQ.md](prdHQ.md)) | VM | H0 design `[x]` · H1 in progress · H2–H4 `[ ]` |
 
 ## Decisions log
 

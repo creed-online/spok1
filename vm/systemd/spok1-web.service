@@ -1,0 +1,28 @@
+[Unit]
+Description=spok1 HQ web app (FastAPI on 127.0.0.1:8090, reached over Tailscale)
+After=network-online.target agentd.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=spok1d
+Group=spok1d
+EnvironmentFile=/etc/spok1/web.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/spok1/venv/bin/spok1-web
+Restart=always
+RestartSec=5
+# HQ only reads: transcripts under /home/spok1/.claude/projects (ACL) and learning.db.
+# SQLite in WAL mode needs to touch its -shm file, so /var/lib/spok1d stays writable.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/spok1d
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+MemoryMax=150M
+
+[Install]
+WantedBy=multi-user.target

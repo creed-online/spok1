@@ -15,9 +15,9 @@
   function valid(k) { return PAL.some(function (p) { return p[0] === k; }); }
   function device() { return dark.matches ? "sakura" : "highlighter"; }
   function mark(k) {
-    var host = document.getElementById("pals");
-    if (!host) return;
-    host.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.pp === k)); });
+    document.querySelectorAll("[data-pals]").forEach(function (host) {
+      host.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.pp === k)); });
+    });
   }
   function apply(k) {
     root.dataset.pal = k;
@@ -28,23 +28,23 @@
   apply(valid(cur) ? cur : device());
   dark.addEventListener("change", function () { if (!valid(saved())) apply(device()); });
   document.addEventListener("DOMContentLoaded", function () {
-    var host = document.getElementById("pals");
-    if (!host) return;
-    PAL.forEach(function (p) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.dataset.pp = p[0];
-      var sw = document.createElement("i");
-      p[2].forEach(function (c) { var s = document.createElement("b"); s.style.background = c; sw.appendChild(s); });
-      b.append(sw, p[1]);
-      b.addEventListener("click", function () {
-        try { localStorage.setItem(KEY, p[0]); } catch (e) { /* private mode */ }
-        apply(p[0]);
+    document.querySelectorAll("[data-pals]").forEach(function (host) {
+      PAL.forEach(function (p) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.dataset.pp = p[0];
+        var sw = document.createElement("i");
+        p[2].forEach(function (c) { var s = document.createElement("b"); s.style.background = c; sw.appendChild(s); });
+        b.append(sw, p[1]);
+        b.addEventListener("click", function () {
+          try { localStorage.setItem(KEY, p[0]); } catch (e) { /* private mode */ }
+          apply(p[0]);
+        });
+        host.appendChild(b);
       });
-      host.appendChild(b);
+      var rv = host.closest(".rv");
+      if (rv && rv.firstElementChild) rv.firstElementChild.addEventListener("click", function () { rv.classList.toggle("open"); });
     });
     mark(root.dataset.pal || device());
-    var rv = host.closest(".rv");
-    if (rv && rv.firstElementChild) rv.firstElementChild.addEventListener("click", function () { rv.classList.toggle("open"); });
   });
 })();

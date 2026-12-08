@@ -82,16 +82,24 @@
     follow(L);
     var url = L.dataset.stream;
     if (!url || !window.EventSource) return;
-    var es = new EventSource(url + "?after=" + last);
-    es.addEventListener("line", function (e) {
-      var d = JSON.parse(e.data);
-      if (d.seq <= last) return;  /* never repeat a line after a reconnect */
-      last = d.seq;
-      addLine(L, d);
-    });
-    es.addEventListener("status", function (e) { setStatus(JSON.parse(e.data)); });
-    es.addEventListener("end", function () { es.close(); });
-    window.addEventListener("pagehide", function () { es.close(); });
+    var es = null, timer = 0;
+    function open() {
+      timer = 0;
+      es = new EventSource(url + "?after=" + last);
+      es.addEventListener("line", function (e) {
+        var d = JSON.parse(e.data);
+        if (d.seq <= last) return;  /* never repeat a line after a reconnect (seq only ever grows) */
+        last = d.seq;
+        addLine(L, d);
+      });
+      es.addEventListener("status", function (e) { setStatus(JSON.parse(e.data)); });
+      es.addEventListener("end", function () {
+        es.close();
+        timer = setTimeout(open, 30000);  /* a finished agent may be resumed: look again later */
+      });
+    }
+    open();
+    window.addEventListener("pagehide", function () { if (es) es.close(); if (timer) clearTimeout(timer); });
   }
 
   document.addEventListener("DOMContentLoaded", function () {

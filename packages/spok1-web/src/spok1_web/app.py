@@ -36,13 +36,31 @@ def build_store(settings: Settings) -> StoreLike:
     return Store(list(settings.roots))
 
 
+EXIT_CONFIG = 2
+LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+def startup_error(settings: Settings) -> str | None:
+    """Why this configuration must not start, or None. Checked before the server binds."""
+    if settings.dev and settings.owner:
+        return "SPOK1_WEB_DEV=1 is refused while SPOK1_WEB_OWNER is set (dev trusts local clients)."
+    if not settings.dev and not settings.owner:
+        return "set SPOK1_WEB_OWNER (the Tailscale login allowed in)."
+    if not settings.dev and settings.host not in LOOPBACK:
+        return f"host {settings.host!r} is not loopback; HQ is reached through tailscale serve."
+    return None
+
+
 def main() -> None:  # pragma: no cover - thin launcher
     import uvicorn
 
     settings = load_settings()
-    if not settings.owner and not settings.dev:
-        print("spok1-web: set SPOK1_WEB_OWNER (the Tailscale login allowed in).", file=sys.stderr)
-        raise SystemExit(2)
+    problem = startup_error(settings)
+    if problem:
+        print(f"spok1-web: {problem}", file=sys.stderr)
+        raise SystemExit(
+            EXIT_CONFIG
+        )  # the unit's RestartPreventExitStatus=2 stops the restart loop
     store = build_store(settings)
     threading.Thread(target=lambda: store.running(), daemon=True).start()  # warm the cache
     app = create_app(settings, store, DbReader(settings.db))

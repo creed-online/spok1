@@ -24,28 +24,57 @@ from spok1_guard.audit import redact as _guard_redact
 from spok1_web.models import Agent, Event, EventKind, Status
 
 MAX_EVENT_CHARS = 2000
-_SEQ_STRIDE = 100  # seq = line_no * stride + block index, so several blocks per line stay unique
+_SEQ_STRIDE = 1000  # seq = line_no * stride + block index, so several blocks per line stay unique
 _PRE_REDACT_CAP = 20_000
 _AGENT_TOOLS = frozenset({"Agent", "Task"})
+MAX_LINE = 4 << 20  # a transcript line longer than this is skipped (placeholder event)
+TAIL_BLOCK = 256 << 10  # tail() reads backwards in blocks of this size ...
+TAIL_CAP = 16 << 20  # ... and never reads more than this in total
+_CACHE_MAX = 500  # per-path caches keep at most this many files
+LONG_OMITTED = "long output omitted"
 
-_EXTRA_REDACT = (
-    re.compile(
-        r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S
+_EXTRA_REDACT: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(
+            r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S
+        ),
+        "[redacted]",
     ),
-    re.compile(r"\bsk-ant-[A-Za-z0-9_\-]+"),
-    re.compile(r"\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{6,}"),
-    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{6,}"),
-    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=\-]{6,}"),
-    re.compile(r"CLAUDE_CODE_OAUTH_TOKEN\s*[=:]\s*\S+"),
-    re.compile(r"https?://[\w.\-]*(?:discord|discordapp)\.com/api(?:/v\d+)?/webhooks/\S+"),
-    re.compile(r"https://hooks\.slack\.com/services/\S+"),
+    (re.compile(r"\bsk-ant-[A-Za-z0-9_\-]+"), "[redacted]"),
+    (re.compile(r"\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{6,}"), "[redacted]"),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{6,}"), "[redacted]"),
+    (re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=\-]{6,}"), "[redacted]"),
+    (re.compile(r"CLAUDE_CODE_OAUTH_TOKEN\s*[=:]\s*\S+"), "CLAUDE_CODE_OAUTH_TOKEN=[redacted]"),
+    (
+        re.compile(r"https?://[\w.\-]*(?:discord|discordapp)\.com/api(?:/v\d+)?/webhooks/\S+"),
+        "[redacted]",
+    ),
+    (re.compile(r"https://hooks\.slack\.com/services/\S+"), "[redacted]"),
+    # JSON `"api_key": "value"` (also the backslash-escaped form inside a string): keep the key
+    (
+        re.compile(
+            r'(?i)(\\?"[\w-]*(?:key|token|secret|passw(?:or)?d)[\w-]*\\?"\s*:\s*)\\?"[^"\\]*\\?"'
+        ),
+        r'\1"[redacted]"',
+    ),
+    # env style `AZURE_STORAGE_KEY=value`: keep the name
+    (
+        re.compile(
+            r"(\b[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|CONNECTION_STRING)[A-Z0-9_]*\s*=\s*)\S+"
+        ),
+        r"\1[redacted]",
+    ),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "[redacted]"),
+    (re.compile(r"(AccountKey=)[^;\s]+"), r"\1[redacted]"),
+    (re.compile(r"([?&]sig=)[^&\s]+"), r"\1[redacted]"),
+    (re.compile(r"(://[^/\s:@]+:)[^@\s/]+@"), r"\1[redacted]@"),
 )
 
 
 def redact(text: str) -> str:
     """Guard's redactor plus transcript-specific patterns."""
-    for pattern in _EXTRA_REDACT:
-        text = pattern.sub("[redacted]", text)
+    for pattern, repl in _EXTRA_REDACT:
+        text = pattern.sub(repl, text)
     return _guard_redact(text)
 
 
@@ -165,17 +194,34 @@ def _usage_tokens(message: object) -> int:
     return total
 
 
-def _iter_lines(path: Path, offset: int = 0) -> Iterator[tuple[int, bytes]]:
-    """Yield (byte offset after the line, raw line) for newline-terminated lines only."""
+def _iter_lines(path: Path, offset: int = 0) -> Iterator[tuple[int, bytes | None]]:
+    """Yield (byte offset after the line, raw line) for newline-terminated lines only.
+
+    A line longer than MAX_LINE is never held in memory: it is yielded as `None`.
+    """
     try:
         with path.open("rb") as fh:
             fh.seek(offset)
             pos = offset
-            for raw in fh:
-                if not raw.endswith(b"\n"):
+            while True:
+                raw = fh.readline(MAX_LINE)
+                if not raw:
+                    return
+                if raw.endswith(b"\n"):
+                    pos += len(raw)
+                    yield pos, raw
+                    continue
+                if len(raw) < MAX_LINE:
                     return  # partial last line: the writer hasn't finished it
-                pos += len(raw)
-                yield pos, raw
+                pos += len(raw)  # over the limit: skip to the end of the line
+                while True:
+                    rest = fh.readline(1 << 16)
+                    if not rest:
+                        return  # the writer hasn't finished this line
+                    pos += len(rest)
+                    if rest.endswith(b"\n"):
+                        break
+                yield pos, None
     except OSError:
         return
 
@@ -185,12 +231,18 @@ def _count_newlines(fh: Any, begin: int, upto: int) -> int:
     fh.seek(begin)
     left, total = upto - begin, 0
     while left > 0:
-        buf = fh.read(min(left, 1 << 22))
+        buf = fh.read(min(left, 1 << 20))
         if not buf:
             break
         total += buf.count(b"\n")
         left -= len(buf)
     return total
+
+
+def _same_head(old: bytes, new: bytes) -> bool:
+    """True if the file still starts the same (the old head may be shorter: file was growing)."""
+    n = min(len(old), len(new))
+    return old[:n] == new[:n]
 
 
 @dataclass
@@ -266,11 +318,23 @@ class _Summary:
             for block in blocks:
                 text = block.get("text")
                 if block.get("type") == "text" and isinstance(text, str) and text.strip():
-                    self.first_prompt = text
+                    self.first_prompt = text[:500]
                     break
 
     def failed(self) -> bool:
         return self.last_api_error or (self.last_result_error and not self.text_after_result)
+
+
+def _omitted(line_no: int, fallback_ts: float) -> Event:
+    return Event(line_no * _SEQ_STRIDE, fallback_ts, "result", LONG_OMITTED)
+
+
+def _events_of(raw: bytes | None, line_no: int, fallback_ts: float) -> list[Event]:
+    """Events of one raw line; an over-long line (None) becomes one placeholder event."""
+    if raw is None:
+        return [_omitted(line_no, fallback_ts)]
+    obj = _loads(raw)
+    return _events_for(obj, line_no, fallback_ts) if obj is not None else []
 
 
 def _events_for(obj: dict[str, Any], line_no: int, fallback_ts: float) -> list[Event]:
@@ -329,7 +393,37 @@ class Store:
         self._cache: dict[str, _Summary] = {}
         self._counts: dict[str, tuple[int, int]] = {}  # path -> (offset, newlines before it)
         self._index: dict[str, list[int]] = {}  # path -> byte offset of every 1024th line
+        self._sigs: dict[str, tuple[int, bytes]] = {}  # path -> (inode, first bytes)
         self._lock = threading.RLock()
+
+    # -- cache hygiene
+
+    def _drop(self, key: str) -> None:
+        for d in (self._cache, self._counts, self._index, self._sigs):
+            d.pop(key, None)
+
+    def _check_sig(self, path: Path, st: os.stat_result) -> None:
+        """Forget everything cached for `path` if it was replaced or rewritten in place.
+
+        ctime moves on every append, so it can't tell a rewrite apart; the inode and the file's
+        first bytes (a transcript's first line never changes) can.
+        """
+        key = str(path)
+        try:
+            with path.open("rb") as fh:
+                head = fh.read(64)
+        except OSError:
+            return
+        with self._lock:
+            old = self._sigs.get(key)
+            if old is not None and (
+                (old[0] and st.st_ino and old[0] != st.st_ino) or not _same_head(old[1], head)
+            ):
+                self._drop(key)
+            self._sigs[key] = (st.st_ino, head)
+            for d in (self._cache, self._counts, self._index, self._sigs):
+                while len(d) > _CACHE_MAX:
+                    self._drop(next(iter(d)))
 
     # -- discovery
 
@@ -385,12 +479,15 @@ class Store:
         with self._lock:
             summ = self._cache.get(key)
             if summ is not None and summ.size == st.st_size and summ.mtime == st.st_mtime:
+                self._cache[key] = self._cache.pop(key)  # most recently used
                 return summ
+            self._check_sig(path, st)
+            summ = self._cache.get(key)
             if summ is None or st.st_size < summ.offset:
                 summ = _Summary()  # new or truncated/rewritten: start over
                 self._cache[key] = summ
             for pos, raw in _iter_lines(path, summ.offset):
-                obj = _loads(raw)
+                obj = _loads(raw) if raw is not None else None
                 if obj is not None:
                     summ.feed(obj)
                 summ.line_no += 1
@@ -418,10 +515,11 @@ class Store:
         else:
             status = "failed" if summ.last_api_error else "done"
         prompt = summ.first_prompt or ""
-        first_line = next((ln.strip() for ln in prompt.splitlines() if ln.strip()), "")
-        is_manager = "manager" in Path(summ.cwd.replace("\\", "/")).name.lower() or bool(
-            re.match(r"(?i)\s*you are the manager\b", prompt)
-        )
+        lines = [ln.strip() for ln in prompt.splitlines() if ln.strip()]
+        role = bool(re.match(r"(?i)\s*you are the manager\b", prompt))
+        is_manager = "manager" in Path(summ.cwd.replace("\\", "/")).name.lower() or role
+        # a manager's first line is only its role; the task is the line after it
+        first_line = (lines[1] if role and len(lines) > 1 else lines[0]) if lines else ""
         sid = path.stem
         return Agent(
             id=sid,
@@ -429,13 +527,13 @@ class Store:
             parent_id=None,
             kind="manager" if is_manager else "session",
             title=_clean(first_line, 80),
-            model=_short_model(summ.model) if summ.model else "",
+            model=_clean(_short_model(summ.model), 40) if summ.model else "",
             status=status,
             started=summ.first_ts if summ.first_ts is not None else mtime,
             updated=updated,
             turns=summ.turns,
             tokens=summ.tokens,
-            project_dir=summ.cwd,
+            project_dir=_clean(summ.cwd, 300),
             depth=0,
         )
 
@@ -457,15 +555,15 @@ class Store:
             id=path.stem[len("agent-") :],
             session_id=session_id,
             parent_id=parent_id,
-            kind=str(meta.get("agentType") or "agent"),
+            kind=_clean(str(meta.get("agentType") or "agent"), 40),
             title=_clean(" ".join(title.split()), 200),
-            model=_short_model(raw_model),
+            model=_clean(_short_model(raw_model), 40),
             status=status,
             started=summ.first_ts if summ.first_ts is not None else mtime,
             updated=summ.last_ts if summ.last_ts is not None else mtime,
             turns=summ.turns,
             tokens=summ.tokens,
-            project_dir=summ.cwd,
+            project_dir=_clean(summ.cwd, 300),
             depth=depth,
         )
 
@@ -573,26 +671,26 @@ class Store:
         first_line = max(after, 0) // _SEQ_STRIDE  # lines before this can't hold seq > after
         out: list[Event] = []
         for line_no, raw in self._scan(path, first_line):
-            obj = _loads(raw)
-            if obj is None:
+            if line_no < first_line:
                 continue
-            for ev in _events_for(obj, line_no, fallback):
+            for ev in _events_of(raw, line_no, fallback):
                 if ev.seq > after:
                     out.append(ev)
                     if len(out) >= limit:
                         return out
         return out
 
-    def _scan(self, path: Path, first_line: int) -> Iterator[tuple[int, bytes]]:
+    def _scan(self, path: Path, first_line: int) -> Iterator[tuple[int, bytes | None]]:
         """Yield (line number, raw line) from about `first_line` on, seeking via a sparse index."""
         key = str(path)
         try:
-            size = path.stat().st_size
+            st = path.stat()
         except OSError:
             return
+        self._check_sig(path, st)
         with self._lock:
             idx = self._index.setdefault(key, [0])
-            if idx[-1] > size:  # truncated or rewritten
+            if idx[-1] > st.st_size:  # truncated or rewritten
                 idx[:] = [0]
             k = min(first_line // _INDEX_EVERY, len(idx) - 1)
             line_no, offset = k * _INDEX_EVERY, idx[k]
@@ -614,40 +712,84 @@ class Store:
             self._counts[key] = (start, total)
             return total
 
-    def tail(self, session_id: str, agent_id: str, n: int = 200) -> list[Event]:
-        """The last `n` events (oldest first), read from the end of the file."""
+    def tail(
+        self,
+        session_id: str,
+        agent_id: str,
+        n: int = 200,
+        *,
+        block: int = TAIL_BLOCK,
+        cap: int = TAIL_CAP,
+    ) -> list[Event]:
+        """The last `n` events (oldest first), read backwards in `block`-sized pieces.
+
+        Reads at most `cap` bytes and never holds a line over MAX_LINE (that line becomes a
+        placeholder event), so memory stays small however big the transcript is.
+        """
         path = self._agent_path(session_id, agent_id)
         if path is None or n <= 0:
             return []
         try:
-            fallback = path.stat().st_mtime
-            size = path.stat().st_size
+            st = path.stat()
         except OSError:
             return []
-        key = str(path)
-        window = 4 << 20
-        while True:
-            start = max(0, size - window)
-            try:
-                with path.open("rb") as fh:
+        self._check_sig(path, st)
+        key, fallback = str(path), st.st_mtime
+        chunks: list[list[Event]] = []  # newest line first
+        found = 0
+        pos = st.st_size
+        next_no = -1  # number of the next complete line to handle (counting down)
+        end_known = False
+        carry = b""  # start of a line whose beginning is further back
+        oversize = False  # that line is too long to keep
+        read = 0
+        try:
+            with path.open("rb") as fh:
+                while pos > 0 and read < cap and found < n:
+                    start = max(0, pos - block)
                     fh.seek(start)
-                    chunk = fh.read(size - start)
-                    before = self._newlines_before(key, fh, start) if start else 0
-            except OSError:
-                return []
-            end = chunk.rfind(b"\n") + 1  # drop a partial last line
-            lines = chunk[:end].split(b"\n")[:-1]
-            skip = 1 if start else 0  # a window starting mid-file begins with a cut-off line
-            events: list[Event] = []
-            for i in range(len(lines) - 1, skip - 1, -1):  # newest first, stop once enough
-                obj = _loads(lines[i])
-                if obj is not None:
-                    events[:0] = _events_for(obj, before + i, fallback)
-                if len(events) >= n:
-                    return events[-n:]
-            if start == 0:
-                return events
-            window *= 4
+                    buf = fh.read(pos - start)
+                    read += len(buf)
+                    pos = start
+                    if not end_known:
+                        i = buf.rfind(b"\n")  # bytes after it are a line still being written
+                        if i < 0:
+                            continue
+                        end_known = True
+                        next_no = self._newlines_before(key, fh, start + i + 1) - 1
+                        data = buf[: i + 1]
+                    elif oversize:
+                        i = buf.rfind(b"\n")
+                        if i < 0:
+                            continue
+                        oversize = False
+                        chunks.append([_omitted(next_no, fallback)])
+                        found += 1
+                        next_no -= 1
+                        data = buf[: i + 1]
+                    else:
+                        data = buf + carry + b"\n"
+                        carry = b""
+                    lines = data.split(b"\n")[:-1]
+                    if pos > 0:  # the first line may be cut off; it continues in the next block
+                        carry = lines[0] if lines else b""
+                        lines = lines[1:]
+                        if len(carry) > MAX_LINE:
+                            carry, oversize = b"", True
+                    for raw in reversed(lines):
+                        ev = _events_of(raw if len(raw) <= MAX_LINE else None, next_no, fallback)
+                        next_no -= 1
+                        if ev:
+                            chunks.append(ev)
+                            found += len(ev)
+                    if oversize and not lines and pos > 0:
+                        continue
+                if oversize and pos == 0 and found < n and end_known:
+                    chunks.append([_omitted(next_no, fallback)])
+        except OSError:
+            return []
+        out = [e for chunk in reversed(chunks) for e in chunk]
+        return out[-n:]
 
     def running(self) -> list[Agent]:
         horizon = self._now() - _WAITING_HORIZON

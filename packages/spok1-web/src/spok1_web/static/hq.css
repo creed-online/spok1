@@ -56,9 +56,9 @@ main{padding:clamp(16px,2.6vw,36px) clamp(16px,3vw,44px) 110px;max-width:1280px;
 h2{font:400 28px/1.05 "Instrument Serif",serif;margin:0 0 8px}
 h3{font:600 15px Inter,sans-serif;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 h3 a{font:500 13px Inter,sans-serif;color:var(--mute)}
-.stage{position:relative;aspect-ratio:16/9;min-height:250px}
+.stage{position:relative;aspect-ratio:16/9;margin-bottom:12px}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
-.sp{position:absolute;transform:translate(-50%,0);background:none;border:0;padding:2px 6px;cursor:pointer;min-height:44px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.sp{position:absolute;transform:translate(-50%,0);background:var(--card);border:0;padding:2px 6px;cursor:pointer;min-height:44px;display:flex;flex-direction:column;align-items:center;text-align:center}
 .sp span{font:600 13px/1.25 Inter,sans-serif;padding:1px 5px;background:var(--card)}
 .sp small{font:12px/1.2 "IBM Plex Mono",monospace;color:var(--mute)}
 .sp[aria-pressed=true] span{background:var(--ink);color:var(--card)}
@@ -245,7 +245,6 @@ dialog li small{font:12.5px "IBM Plex Mono",monospace;color:var(--mute)}
  .tabs a[aria-current]{color:var(--ink);box-shadow:inset 0 3px 0 var(--ink)}
  .tabs a b{position:absolute;top:6px;left:calc(50% + 14px);width:8px;height:8px;background:var(--ver)}
  .fab{display:grid;place-items:center;position:fixed;right:16px;bottom:72px;width:56px;height:56px;border:0;background:var(--ink);color:var(--card);font-size:28px;line-height:1;z-index:4;cursor:pointer}
- .stage{aspect-ratio:4/3}
  .abs dl,.kv{grid-template-columns:minmax(0,1fr)}
  .toc a{grid-template-columns:minmax(0,1fr)}
  .item{grid-template-columns:auto minmax(0,1fr)}.item .b{grid-column:1/-1;justify-content:flex-start}
@@ -379,4 +378,9 @@ a.chip{text-decoration:none;color:inherit}
 .nb{font:500 12px "IBM Plex Mono",monospace}
 .t tr[data-go] td a{color:inherit}
 .alist li>a.ar{color:inherit}
-@media(max-width:900px){.tabsrow a.tabl{flex:none}.foot{margin-top:18px}}
+@media(max-width:900px){.tabsrow a.tabl{flex:none}.foot{display:none}}
+
+.more-theme .g{display:flex;flex-wrap:wrap;gap:8px}
+.more-theme button{min-height:44px;padding:0 12px;border:1px solid var(--rule);background:var(--card);cursor:pointer;font:500 13px Inter,sans-serif;display:inline-flex;align-items:center;gap:8px}
+.more-theme button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.more-theme i{display:flex;width:22px;height:10px}.more-theme i b{flex:1}

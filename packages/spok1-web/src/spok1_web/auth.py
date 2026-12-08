@@ -37,7 +37,11 @@ def is_allowed(settings: Settings, headers: dict[bytes, bytes], client_host: str
     login = headers.get(IDENTITY_HEADER, b"").decode("latin-1").strip().lower()
     if settings.owner and login and login == settings.owner.strip().lower():
         return True
-    return settings.dev and client_host in LOCAL_CLIENTS
+    if not (settings.dev and client_host in LOCAL_CLIENTS):
+        return False
+    # dev mode trusts the local machine only: a request that went through a proxy is not local
+    proxied = b"x-forwarded-for" in headers or any(k.startswith(b"tailscale-") for k in headers)
+    return not proxied
 
 
 class OwnerOnlyMiddleware:

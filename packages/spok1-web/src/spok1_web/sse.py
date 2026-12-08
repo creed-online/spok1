@@ -86,7 +86,8 @@ async def stream(
                 yield _msg("status", _status_payload(agent))
             last_status = state
             last_beat = time.monotonic()
-        if not events and agent.status in ("done", "failed"):
+        # a top-level session is never "over": it can be resumed, so it keeps streaming
+        if not events and agent.parent_id is not None and agent.status in ("done", "failed"):
             yield _msg("end", {"reason": agent.status})
             return
         if time.monotonic() - last_beat >= heartbeat:

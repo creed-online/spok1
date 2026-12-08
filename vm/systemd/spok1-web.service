@@ -12,16 +12,34 @@ Environment=PYTHONUNBUFFERED=1
 ExecStart=/opt/spok1/venv/bin/spok1-web
 Restart=always
 RestartSec=5
+# exit 2 = bad configuration (empty owner, non-loopback host): don't loop, wait for the owner
+RestartPreventExitStatus=2
 # HQ only reads: transcripts under /home/spok1/.claude/projects (ACL) and learning.db.
 # SQLite in WAL mode needs to touch its -shm file, so /var/lib/spok1d stays writable.
 NoNewPrivileges=yes
 PrivateTmp=yes
+PrivateDevices=yes
 ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=/var/lib/spok1d
+# spok1d owns these for agentd, but HQ has no business in them (the "-" keeps the unit
+# starting when a path doesn't exist yet)
+InaccessiblePaths=-/etc/spok1/agentd.env -/var/lib/spok1d/backups -/var/spool/spok1 -/var/lib/spok1-approvals
 ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+UMask=0077
+# only loopback: tailscale serve connects to 127.0.0.1, and HQ calls nothing outside
+IPAddressDeny=any
+IPAddressAllow=localhost
+# ProtectProc=invisible is left out on purpose: HQ reads its own /proc for memory stats.
 MemoryMax=150M
 
 [Install]

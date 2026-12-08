@@ -30,7 +30,7 @@ def parse(text: str) -> list[dict[str, str]]:
 
 
 def finished(events: dict[str, list[Event]]) -> FakeStore:
-    return FakeStore([mk("t", status="done")], events)
+    return FakeStore([mk("t", status="done", parent="m")], events)
 
 
 def test_sse_emits_ids_and_ends(make_client: Make, events: dict[str, list[Event]]) -> None:
@@ -114,7 +114,7 @@ def test_status_event_on_change() -> None:
 
         def agent(self, session_id: str, agent_id: str) -> Agent | None:
             self.n += 1
-            return mk("c", status="running" if self.n < 3 else "done")
+            return mk("c", parent="m", status="running" if self.n < 3 else "done")
 
     out = collect(sse.stream(Changing(), "s1", "c", -1, Req(10), poll=0.0))
     kinds = [m.get("event") for m in parse("".join(out))]
@@ -124,3 +124,9 @@ def test_status_event_on_change() -> None:
 def test_gone_agent_ends() -> None:
     out = collect(sse.stream(FakeStore(), "s1", "zz", -1, Req(5), poll=0.0))
     assert parse("".join(out))[-1]["event"] == "end"
+
+
+def test_top_level_session_never_ends() -> None:
+    store = FakeStore([mk("c", status="done")], {})  # parent_id None: a session, can resume
+    out = collect(sse.stream(store, "s1", "c", -1, Req(6), poll=0.0))
+    assert all(m.get("event") != "end" for m in parse("".join(out)))

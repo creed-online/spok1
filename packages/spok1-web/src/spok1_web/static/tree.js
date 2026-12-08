@@ -21,10 +21,10 @@
     var cv = document.createElement("canvas");
     cv.setAttribute("aria-label", "Agent tree");
     host.appendChild(cv);
-    var cx = cv.getContext("2d"), GW = 128, GH = 72, T = 12;
+    var cx = cv.getContext("2d"), GW = data.gw || 128, GH = data.gh || 24, T = 12;
     var pos = {};
     data.nodes.forEach(function (n) { pos[n.id] = n; });
-    function P(id) { return [Math.round(pos[id].x * GW / 100) - T / 2, Math.round(pos[id].y * GH / 100)]; }
+    function P(id) { return [Math.round(pos[id].x * GW / 100) - T / 2, pos[id].y]; }
     function px(x, y, c, u) { cx.fillStyle = c; cx.fillRect(x * u, y * u, u, u); }
     function draw() {
       if (!host.isConnected) return false;
@@ -61,7 +61,7 @@
       b.className = "sp";
       b.href = n.url;
       b.style.left = n.x + "%";
-      b.style.top = "calc(" + n.y + "% + " + (100 * 16 / GH).toFixed(1) + "%)";
+      b.style.top = ((n.y + T + 2) * 100 / GH).toFixed(2) + "%";  /* label: tile bottom + 2 grid units */
       b.style.textDecoration = "none";
       b.style.color = "inherit";
       var s = document.createElement("span"); s.textContent = n.title;

@@ -15,6 +15,8 @@ STATUS_CLASS: dict[Status, str] = {
     "done": "ok",
     "failed": "fail",
 }
+DASH = "\N{EN DASH}"  # written as an escape: ruff flags the literal character (RUF001)
+
 STATUS_LABEL: dict[Status, str] = {
     "running": "working",
     "waiting": "waiting",
@@ -55,7 +57,7 @@ def fmt_tokens(n: int) -> str:
 def fmt_duration(secs: float) -> str:
     s = max(0, int(secs))
     if s < 60:
-        return f"{s}s" if s else "2013"
+        return f"{s}s" if s else DASH
     if s < 3600:
         return f"{s // 60}m"
     h, m = divmod(s // 60, 60)
@@ -120,7 +122,7 @@ def view(a: Agent, now: float) -> AgentView:
         status_var=STATUS_VAR[a.status],
         turns=a.turns,
         tokens_text=fmt_tokens(a.tokens),
-        time_text=fmt_duration(end - a.started) if a.status != "waiting" else "2013",
+        time_text=fmt_duration(end - a.started) if a.status != "waiting" else DASH,
         depth=a.depth,
         url=agent_url(a),
         started_text=when(a.started, now),
@@ -159,11 +161,16 @@ def flatten(forest: list[Node]) -> list[tuple[AgentView, int]]:
     return out
 
 
+GRID_W = 128
+GRID_BASE = 24  # a tile (12) plus its label
+GRID_ROW = 30  # distance between depth levels, in grid units
+
+
 def layout(forest: list[Node]) -> dict[str, object]:
     """Positions (percent of the stage) for the pixel-tile tree: leaves evenly spread."""
     flat = flatten(forest)
     max_depth = max((d for _, d in flat), default=0)
-    step = min(38.0, 76.0 / max_depth) if max_depth else 0.0
+    gh = GRID_BASE + GRID_ROW * max_depth  # grid height in tile units; the stage keeps 128:gh
     leaves = [0]
     xs: dict[str, float] = {}
     edges: list[list[str]] = []
@@ -190,12 +197,12 @@ def layout(forest: list[Node]) -> dict[str, object]:
             "status": a.status,
             "glyph": GLYPHS.get(a.kind, "hub" if d == 0 else "code"),
             "x": round(xs[a.id], 1),
-            "y": round(8 + d * step, 1),
+            "y": d * GRID_ROW,
             "url": a.url,
         }
         for a, d in flat
     ]
-    return {"nodes": nodes, "edges": edges}
+    return {"nodes": nodes, "edges": edges, "gw": GRID_W, "gh": gh}
 
 
 def _leaves(forest: list[Node]) -> list[Node]:

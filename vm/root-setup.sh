@@ -143,7 +143,12 @@ install -d -m 0700 -o spok1 -g spok1 /home/spok1/.claude/projects
 setfacl -m u:spok1d:--x /home/spok1 /home/spok1/.claude
 setfacl -R -m u:spok1d:rX /home/spok1/.claude/projects
 setfacl -R -d -m u:spok1d:rX /home/spok1/.claude/projects
+# an explicit mask: new transcripts are created 0600, which would otherwise mask the ACL to nothing
+setfacl -R -m m::rX /home/spok1/.claude/projects
+setfacl -R -d -m m::rX /home/spok1/.claude/projects
 echo "✓ spok1d can read /home/spok1/.claude/projects (read-only ACL)"
+echo "· OWNER: after a new Claude session has started, check the ACL reaches new files:"
+echo "    sudo -u spok1d head -c1 \"\$(ls -t /home/spok1/.claude/projects/*/*.jsonl | head -1)\""
 if [ ! -f /etc/spok1/web.env ]; then
   cat > /etc/spok1/web.env <<'ENV'
 # spok1 HQ (spok1-web) settings. No secrets here. Edit with: sudo nano /etc/spok1/web.env
@@ -162,8 +167,13 @@ install -m 0644 $SRC/vm/systemd/spok1-web.service /etc/systemd/system/spok1-web.
 systemctl daemon-reload
 if [ -x $BASE/venv/bin/spok1-web ]; then
   systemctl enable spok1-web.service >/dev/null
-  systemctl restart spok1-web.service
-  echo "✓ spok1-web.service enabled and (re)started"
+  if grep -Eq '^SPOK1_WEB_OWNER=[^[:space:]]+' /etc/spok1/web.env; then
+    systemctl restart spok1-web.service
+    echo "✓ spok1-web.service enabled and (re)started"
+  else
+    echo "· spok1-web.service enabled but NOT started: SPOK1_WEB_OWNER is empty."
+    echo "  set SPOK1_WEB_OWNER in /etc/spok1/web.env, then: sudo systemctl restart spok1-web"
+  fi
 else
   echo "· skip: $BASE/venv/bin/spok1-web is not installed yet; unit installed, not enabled"
 fi

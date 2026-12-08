@@ -77,7 +77,7 @@ def test_agent_page(make_client: Make, agents: list[Agent], events: dict[str, li
     t = r.text
     assert "read the file" in t and "all green" in t
     assert 'data-last="2"' in t
-    assert "Talking to agents arrives in the next update" in t
+    assert "Talking arrives in the next update" in t
     assert "disabled" in t
     assert "Started by" in t
     assert "<form" in t and "method=" not in t.lower().split("<form")[1].split(">")[0]

@@ -10,7 +10,7 @@
 
 {# One group of agents: pixel tree (laptop, optional), phone list, laptop table. #}
 {% macro agent_group(g, show_tree=False) %}
-{% if show_tree %}<div class="stage hide-s" data-tree='{{ g.layout|tojson }}' style="aspect-ratio:{{ '16/7' if g.count > 1 else '16/4' }}"></div>{% endif %}
+{% if show_tree %}<div class="stage hide-s" data-tree='{{ g.layout|tojson }}' style="aspect-ratio:128/{{ g.layout.gh }}"></div>{% endif %}
 <ul class="alist show-s">{{ tree_rows(g.forest, 0) }}</ul>
 <table class="t hide-s"><thead><tr><th>Agent</th><th>Model</th><th>Status</th><th class="r">Turns</th><th class="r">Tokens</th><th class="r">Time</th></tr></thead><tbody>
 {% for a, d in g.rows %}<tr data-go="{{ a.url }}"><td style="padding-left:{{ d * 16 }}px">{{ dot(a.status_var) }}<a href="{{ a.url }}" style="text-decoration:none">{{ a.title }}</a></td><td>{{ a.model }}</td><td>{{ a.status_label }}</td><td class="r">{{ a.turns }}</td><td class="r">{{ a.tokens_text }}</td><td class="r">{{ a.time_text }}</td></tr>

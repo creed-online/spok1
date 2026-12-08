@@ -117,7 +117,7 @@ def test_tree_order_and_parents(world: tuple[Store, Clock, Path]) -> None:
     assert by["aCoder"].kind == "coder" and by["aCoder"].title == "Coder: slug"
     assert by["aCoder"].model == "sonnet"  # from the transcript's claude-sonnet-5-5
     assert by["aRev"].model == "sonnet"
-    assert by[SID].title == "You are the manager."
+    assert by[SID].title == "plan things"  # the line after the role line
     assert store.agent(SID, "aTest") == by["aTest"]
     assert store.agent(SID, "nope") is None
     assert store.tree("missing") == []

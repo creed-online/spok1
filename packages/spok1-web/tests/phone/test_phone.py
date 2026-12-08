@@ -172,3 +172,97 @@ def test_laptop_screens(live: Live, browser: Any, name: str) -> None:
     ctx.close()
     assert sw <= 1440
     assert not bad, bad
+
+
+def _inside(inner: dict[str, float], outer: dict[str, float], slack: float = 1.0) -> bool:
+    return (
+        inner["left"] >= outer["left"] - slack
+        and inner["right"] <= outer["right"] + slack
+        and inner["top"] >= outer["top"] - slack
+        and inner["bottom"] <= outer["bottom"] + slack
+    )
+
+
+def test_laptop_tree_stays_inside_stage(live: Live, browser: Any) -> None:
+    """Every label and the canvas sit inside .stage, and the stage ends above the table."""
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    ctx.add_init_script("try { localStorage.setItem('hq-pal2', 'highlighter') } catch (e) {}")
+    page = ctx.new_page()
+    page.goto(live.url + PAGES["agents-tree"], wait_until="load")
+    page.locator(".stage .sp").first.wait_for(timeout=5000)
+    page.wait_for_timeout(300)
+    m = page.evaluate(
+        """() => {
+      const r = e => { const b = e.getBoundingClientRect(); return {left: b.left, right: b.right, top: b.top, bottom: b.bottom, w: b.width, h: b.height}; };
+      const st = document.querySelector('.stage');
+      const cv = st.querySelector('canvas');
+      const tb = document.querySelector('table.t');
+      return {stage: r(st), canvas: r(cv), labels: [...st.querySelectorAll('.sp')].map(r),
+              table: r(tb), cw: cv.width, ch: cv.height, ratio: st.style.aspectRatio};
+    }"""
+    )
+    ctx.close()
+    assert m["labels"], "no node labels were drawn"
+    assert _inside(m["canvas"], m["stage"])
+    for lab in m["labels"]:
+        assert _inside(lab, m["stage"]), (lab, m["stage"])
+    assert m["stage"]["bottom"] <= m["table"]["top"], "stage overlaps the agent table"
+    gw, gh = (int(x) for x in m["ratio"].split("/"))
+    assert abs(m["canvas"]["w"] / m["canvas"]["h"] - gw / gh) < 0.02, "canvas is stretched"
+    assert abs(m["cw"] / m["ch"] - gw / gh) < 0.02
+
+
+def test_phone_home_needs_you_comes_first(live: Live, browser: Any, playwright_ctx: Any) -> None:
+    ctx = _context(browser, playwright_ctx, "iPhone 13", "light")
+    page = ctx.new_page()
+    page.goto(live.url + "/", wait_until="load")
+    m = page.evaluate(
+        """() => {
+      const ctx = document.querySelector('.ctx').getBoundingClientRect();
+      const vis = e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).display !== 'none'; };
+      const needs = [...document.querySelectorAll('#view h3')].find(h => h.textContent.trim().startsWith('Needs you'));
+      const nt = needs.getBoundingClientRect().top;
+      const others = [...document.querySelectorAll('#view h2, #view h3, #view .alist, #view .lines')]
+        .filter(e => vis(e) && e !== needs && !e.contains(needs) && e.getBoundingClientRect().top >= ctx.bottom - 1);
+      return {ctxBottom: ctx.bottom, nt, before: others.filter(e => e.getBoundingClientRect().top < nt).map(e => e.tagName + ' ' + e.textContent.trim().slice(0, 20)),
+              foot: getComputedStyle(document.querySelector('.foot')).display};
+    }"""
+    )
+    ctx.close()
+    assert m["nt"] >= m["ctxBottom"] - 1
+    assert not m["before"], f"blocks before 'Needs you': {m['before']}"
+    assert m["foot"] == "none", "the footer (theme + read-only text) is hidden on phone"
+
+
+def test_phone_more_has_theme_picker(live: Live, browser: Any, playwright_ctx: Any) -> None:
+    ctx = _context(browser, playwright_ctx, "iPhone 13", "light")
+    page = ctx.new_page()
+    page.goto(live.url + "/more", wait_until="load")
+    page.locator(".more-theme button").first.wait_for(timeout=3000)
+    page.locator(".more-theme button[data-pp=sakura]").click()
+    assert page.evaluate("document.documentElement.dataset.pal") == "sakura"
+    ctx.close()
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_agent_page_chat_does_not_overlap_captions(
+    live: Live, browser: Any, playwright_ctx: Any, device: str
+) -> None:
+    ctx = _context(browser, playwright_ctx, device, "light")
+    page = ctx.new_page()
+    page.goto(live.url + PAGES["agent"], wait_until="load")
+    page.wait_for_timeout(300)
+    m = page.evaluate(
+        """() => {
+      const chat = document.querySelector('.chat').getBoundingClientRect();
+      const input = document.querySelector('.chat input');
+      const hit = [...document.querySelectorAll('.cap')].filter(e => {
+        const b = e.getBoundingClientRect();
+        return b.width > 0 && b.height > 0 && !(b.bottom <= chat.top || b.top >= chat.bottom || b.right <= chat.left || b.left >= chat.right);
+      }).map(e => e.textContent.trim().slice(0, 30));
+      return {hit, sw: input.scrollWidth, cw: input.clientWidth, caps: document.querySelectorAll('.cap').length};
+    }"""
+    )
+    ctx.close()
+    assert not m["hit"], f".chat overlaps captions: {m['hit']}"
+    assert m["sw"] <= m["cw"], "chat input text overflows"

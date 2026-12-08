@@ -39,3 +39,47 @@ def test_unit_file() -> None:
 
 def test_unit_enabled_only_if_installed() -> None:
     assert "if [ -x $BASE/venv/bin/spok1-web ]" in SETUP
+
+
+def test_unit_hardening() -> None:
+    for line in (
+        "CapabilityBoundingSet=",
+        "PrivateDevices=yes",
+        "ProtectKernelModules=yes",
+        "ProtectKernelLogs=yes",
+        "ProtectKernelTunables=yes",
+        "ProtectControlGroups=yes",
+        "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX",
+        "IPAddressDeny=any",
+        "IPAddressAllow=localhost",
+        "RestrictNamespaces=yes",
+        "LockPersonality=yes",
+        "SystemCallArchitectures=native",
+        "UMask=0077",
+        "RestartPreventExitStatus=2",
+    ):
+        assert line in UNIT.splitlines(), line
+    assert "\nCapabilityBoundingSet=\n" in UNIT  # empty: no capabilities at all
+    inaccessible = next(ln for ln in UNIT.splitlines() if ln.startswith("InaccessiblePaths="))
+    for path in (
+        "/etc/spok1/agentd.env",
+        "/var/lib/spok1d/backups",
+        "/var/spool/spok1",
+        "/var/lib/spok1-approvals",
+    ):
+        assert f"-{path}" in inaccessible, path  # "-": the unit still starts if it is missing
+    # not set on purpose (it can break reading our own /proc for memory stats)
+    assert not any(ln.startswith("ProtectProc=") for ln in UNIT.splitlines())
+
+
+def test_acl_has_explicit_mask_and_owner_check() -> None:
+    assert "setfacl -R -m m::rX /home/spok1/.claude/projects" in SETUP
+    assert "setfacl -R -d -m m::rX /home/spok1/.claude/projects" in SETUP
+    assert "sudo -u spok1d head -c1" in SETUP
+
+
+def test_web_not_started_while_owner_empty() -> None:
+    assert "grep -Eq '^SPOK1_WEB_OWNER=[^[:space:]]+' /etc/spok1/web.env" in SETUP
+    assert "set SPOK1_WEB_OWNER in /etc/spok1/web.env, then: sudo systemctl restart" in SETUP
+    start = SETUP.index("grep -Eq '^SPOK1_WEB_OWNER")
+    assert start < SETUP.index("systemctl restart spok1-web.service")

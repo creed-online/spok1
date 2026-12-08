@@ -19,6 +19,7 @@ from spok1_web.config import Settings
 from spok1_web.db_reader import DbReader, DbSummary, start_of_today
 from spok1_web.models import Agent, StoreLike
 from spok1_web.viewmodels import (
+    DASH,
     AgentView,
     Group,
     Project,
@@ -268,7 +269,7 @@ def register(app: FastAPI, st: AppState) -> None:
             tools=tools,
             parent=parent,
             children=children,
-            folder=a.project_dir or "2013",
+            folder=a.project_dir or DASH,
         )
         return render(request, "agent.html", ctx, cur)
 

@@ -99,6 +99,6 @@ def test_phone_layout_markup(make_client: Make) -> None:
     more = c.get("/more").text
     assert "data-pals" in more and "Theme" in more
     agent = c.get("/agents/s1/c").text
-    assert agent.count("Talking") == 1 and "Talking arrives in the next update" in agent
+    assert agent.count("Talking") == 1 and "Talking comes next update" in agent
     assert agent.index("attention") < agent.index('id="L"')  # legend above the log
     assert agent.count('class="cap"') == 0 or "arrives in the next update.</p>" not in agent

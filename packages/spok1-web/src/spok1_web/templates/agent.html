@@ -11,7 +11,7 @@
 <p class="cap" style="display:flex;gap:8px;align-items:center">attention <i style="display:inline-block;width:80px;height:8px;background:linear-gradient(90deg,transparent,var(--ult))"></i> what the agent weighed most</p>
 <div class="lines" id="L" data-live data-stream="{{ stream }}" data-last="{{ last_seq }}" role="log" aria-live="off" aria-label="Log of {{ a.title }}">{{ log_lines(events) }}</div>
 {% if not events %}<p class="none" data-empty>Nothing logged yet.</p>{% endif %}
-<form class="chat"><input aria-label="Message to {{ a.title }}" placeholder="Talking arrives in the next update" autocomplete="off" disabled><button class="btn" type="button" disabled>Send</button></form>
+<form class="chat"><input aria-label="Message to {{ a.title }}" placeholder="Talking comes next update" autocomplete="off" disabled><button class="btn" type="button" disabled>Send</button></form>
 {% else %}
 {% for t in tools %}<details><summary><b>{{ t.head }}</b><span>{{ t.summary }}</span><span>{{ t.time }}</span></summary><pre>{{ t.text }}</pre></details>
 {% else %}<p class="none">No tool calls yet.</p>{% endfor %}

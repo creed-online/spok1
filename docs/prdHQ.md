@@ -103,8 +103,9 @@ Every page is in the prototype. **H** is the build phase it ships in (§13).
 Most use is on a phone, installed to the Home Screen. Design for a 360–430 px wide screen first; at 900 px and wider the desktop layout adds the side rail and side panels.
 
 **Layout and reach**
-- A bottom tab bar (Home, Agents, Inbox, Reports, More) sits in thumb reach, with the Inbox badge showing what needs you. Primary actions sit in the bottom third of the screen.
-- The Ask button (+) floats above the tab bar on every page. The Talk box on an agent stays pinned above the keyboard while you type.
+- A bottom tab bar sits in thumb reach: Home, Agents, **Ask (+)** in the middle, Inbox (with a badge for what needs you), Reports. Primary actions sit in the bottom third of the screen.
+- A slim top bar holds the brand, the project switcher and a menu button for the less frequent pages (Jobs, Brain, Settings). Nothing floats over the content, so no button is ever covered.
+- The Talk box on an agent stays pinned above the tab bar and the keyboard while you type.
 - The layout respects the notch and home indicator (`viewport-fit=cover` with `env(safe-area-inset-*)`) and uses `dvh` units, so nothing jumps when the browser bars move.
 - One column. No horizontal scrolling of a page; only code and log lines scroll sideways, inside their own box.
 

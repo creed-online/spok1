@@ -54,6 +54,7 @@ RUNS_NEW_COLUMNS = {
     "models": "TEXT",
     "agent": "TEXT",
     "task_type": "TEXT",
+    "session_id": "TEXT",
 }
 
 

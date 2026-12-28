@@ -216,6 +216,7 @@ The existing `runs`, `jobs`, `alerts` and `events` tables stay as they are. Ever
 - Logs shown in HQ go through the same redaction as the episode capture. Secrets never reach the browser.
 - **The VM has 1 GB.** One uvicorn worker, no Node at runtime, and SQLite only. The budget is under 150 MB resident and under 2% CPU when idle.
 - **Cost:** no new Azure resources. Claude usage only happens when the owner sends work or a follow-up.
+- **Before H2 adds POST routes:** any local process on the VM can forge the `Tailscale-User-Login` header on `127.0.0.1:8090`, so the identity check is not enough once HQ can change things. The fix is to serve HQ on a unix socket that only `tailscale serve` reaches, or to verify each request with a LocalAPI `whois` on the peer address. H1 is read-only and doesn't need it. Dev mode (`SPOK1_WEB_DEV=1`) refuses to start when an owner is set, and rejects any request that carries `X-Forwarded-For` or a `Tailscale-*` header.
 
 ### Dependencies
 

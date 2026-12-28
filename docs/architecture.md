@@ -106,6 +106,7 @@ flowchart LR
 |---|---|---|
 | `claude-manager.service` | `manager-start.sh` → tmux → `claude --channels <discord plugin>` | `Restart=always` |
 | `agentd.service` | `spok1-agentd` (uv) | `Restart=always` |
+| `spok1-web.service` | `spok1-web` (HQ on `127.0.0.1:8090`, published by `tailscale serve`) | `Restart=always` |
 | `backup.sh` (timer) | `~/.claude` state + `learning.db` → Blob (Cool tier, 7 days) | nightly |
 
 ---

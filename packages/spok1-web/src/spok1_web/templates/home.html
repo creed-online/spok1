@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import mast, agent_group, log_lines %}
+{% block main %}
+{{ mast("Proceedings of " ~ project.name, project.dir ~ (" · " if project.dir else "") ~ today) }}
+<div class="ctx"><span>usage</span><div class="cells" role="img" aria-label="{{ units }} of {{ cap }} units used today">{% for i in range(40) %}<i class="{{ 'u' if i < filled else '' }}"></i>{% endfor %}</div><span>{{ units }} / {{ cap }}</span></div>
+<section class="g2"><figure class="panel" style="margin:0" id="home-agents" hx-get="{{ self_url }}" hx-trigger="every 5s" hx-select="#home-agents" hx-swap="outerHTML">
+{% if groups %}{% for g in groups %}{{ agent_group(g, show_tree=True) }}{% endfor %}
+<figcaption class="cap"><b>Fig. 1</b> · Agents right now. Border: accent working, ink done, grey waiting, alert colour failed.</figcaption>
+{% else %}<div class="blank"><p>Nothing is running right now.</p></div>{% endif %}
+</figure>
+<aside class="panel">
+{% if focus %}<h2>{{ focus.title }}</h2><p class="cap" style="margin:0 0 10px">{{ focus.model }} · <span data-live-status>{{ focus.status_label }}</span> · {{ focus.turns }} turns · {{ focus.tokens_text }} tokens</p>
+<div class="lines" id="L" data-live data-stream="{{ focus_stream }}" data-last="{{ last_seq }}" role="log" aria-live="off" aria-label="Live log of {{ focus.title }}">{{ log_lines(events) }}</div>
+<div class="row2"><a class="btn" href="{{ focus.url }}">Open agent</a></div>
+{% else %}<h2>No agent selected</h2><div class="lines"></div>{% endif %}
+</aside></section>
+<section class="g3"><div><h3>Needs you <a href="/inbox">Inbox</a></h3>{% if alerts %}<div class="fn"><sup>1</sup> <strong>{{ alerts }} alert{{ '' if alerts == 1 else 's' }} waiting</strong><p>Open alerts that no one has dealt with yet.</p><div class="b"><a class="btn" href="/inbox">See them</a></div></div>{% else %}<p class="none">Nothing needs you.</p>{% endif %}</div>
+<div class="abs"><h3>Today</h3><dl><dt>Used</dt><dd><span class="n">{{ units }}</span> units across <span class="n">{{ turns }}</span> turns.</dd><dt>Agents</dt><dd><span class="n">{{ running_count }}</span> working now in this project.</dd></dl></div>
+<div><h3>Next up <a href="/jobs">Jobs</a></h3>{% if jobs %}<table class="t"><tbody>{% for j in jobs %}<tr><td>{{ j.name }}</td><td class="r" style="white-space:nowrap">{{ j.when }}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="none">Nothing scheduled.</p>{% endif %}</div></section>
+{% endblock %}

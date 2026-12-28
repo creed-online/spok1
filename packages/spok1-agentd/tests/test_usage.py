@@ -110,6 +110,7 @@ def usage_cols() -> list[str]:
         "models",
         "agent",
         "task_type",
+        "session_id",
     ]
 
 
@@ -128,7 +129,10 @@ class Proc:
 
 def test_governor_records_usage() -> None:
     db = DB(":memory:")
-    out = result_json(modelUsage={"claude-sonnet-5-5": {"inputTokens": 3, "outputTokens": 9}})
+    out = result_json(
+        session_id="sess-1",
+        modelUsage={"claude-sonnet-5-5": {"inputTokens": 3, "outputTokens": 9}},
+    )
     g = Governor(db, lambda _j: Proc(out), clock=lambda: 1000.0)
     job = {"id": "j1", "project": "p", "model": "sonnet", "agent": "coder", "type": "agent"}
     g.enqueue(job)
@@ -136,6 +140,7 @@ def test_governor_records_usage() -> None:
     g.tick({"j1": job})
     row = db.one("SELECT * FROM runs")
     assert row is not None
+    assert row["session_id"] == "sess-1"
     assert row["output_tokens"] == 9 and row["agent"] == "coder" and row["task_type"] == "agent"
     assert json.loads(row["models"])["claude-sonnet-5-5"]["input_tokens"] == 3
     tu = db.one("SELECT * FROM task_usage")
@@ -219,3 +224,14 @@ def test_cli_prints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
     out = capsys.readouterr().out
     assert "episode" in out and "tokens per turn" in out
     assert cli.main(["usage", "--days", "x"]) == 2
+
+
+def test_parse_result_session_id() -> None:
+    assert (
+        runner.parse_result(result_json(session_id="abc-123"), "", 0, "sonnet").session_id
+        == "abc-123"
+    )
+    assert runner.parse_result(result_json(), "", 0, "sonnet").session_id == ""
+    assert runner.parse_result("garbage", "boom", 1, "sonnet").session_id == ""
+    failed = runner.parse_result(result_json(session_id="s9", is_error=True), "", 1, "sonnet")
+    assert failed.status == "failed" and failed.session_id == "s9"

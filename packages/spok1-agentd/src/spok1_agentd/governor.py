@@ -70,7 +70,7 @@ class Governor:
             self.db.exec(
                 "UPDATE runs SET finished=?, status=?, turns=?, units=?, cost_usd=?, summary=?,"
                 " input_tokens=?, output_tokens=?, cache_read=?, cache_write=?, models=?,"
-                " agent=?, task_type=? WHERE id=?",
+                " agent=?, task_type=?, session_id=? WHERE id=?",
                 (
                     now,
                     result.status,
@@ -85,6 +85,7 @@ class Governor:
                     json.dumps(result.models),
                     r.job.get("agent"),
                     r.job.get("task_type") or r.job.get("type"),
+                    result.session_id or None,
                     r.run_id,
                 ),
             )

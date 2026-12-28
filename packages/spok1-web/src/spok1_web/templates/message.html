@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% from "_macros.html" import mast %}
+{% block main %}
+{{ mast(heading, sub) }}
+<section class="panel" style="margin-top:18px"><div class="blank"><p>{{ text }}</p></div></section>
+{% endblock %}
